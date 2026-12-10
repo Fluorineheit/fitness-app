@@ -1,0 +1,141 @@
+# Repforge — design
+
+> Working title. The display name may change; internal IDs are deliberately neutral
+> (Dart package `gym_tracker`, Android `applicationId` `io.github.farhanadikap.gymtracker`).
+
+## Purpose and scope
+
+A personal Android app for tracking strength, hypertrophy and calisthenics training:
+form guides, a training journal, a rest timer and workout plans. Built for one user
+(the author) and as a mobile-development learning project. Not published to the Play Store;
+installed directly from the development machine.
+
+## Stack
+
+| Area | Decision |
+|---|---|
+| Framework | Flutter (VS Code, Android command-line tools, no Android Studio) |
+| Local database | drift (SQLite, typed queries, watched queries, migrations) |
+| State management | Riverpod |
+| Charts | fl_chart |
+| Remote (M5) | Supabase Postgres, email + password auth, RLS `user_id = auth.uid()`, migrations in `supabase/migrations/` |
+| Development target | Windows desktop, content area 412 × 760 logical px (phone width; height fits a 1080p screen at 125 %) |
+| Device target | Android phone over wireless debugging (USB as fallback); checked at the end of every milestone |
+
+## Architecture
+
+Feature-first, lighter clean architecture. Dependencies point inward; core logic never
+imports Flutter or drift.
+
+```
+lib/
+  core/            db (drift), theme, router, platform services, utils
+  features/
+    workout/       data/ (repository, dao)  domain/ (progression engine)  ui/  providers.dart
+    routines/      data/  ui/  providers.dart          ← no domain/ for plain CRUD
+    exercises/     ...
+    history/       ...
+    analytics/     data/ (SQL queries)  domain/ (e1rm)  ui/
+    readiness/     ...
+    sync/          (M5)
+test/              unit tests for every domain/ service
+```
+
+- A feature gets a `domain/` folder only when it has logic worth testing.
+- Android-only capabilities sit behind interfaces with an Android implementation and a
+  desktop stand-in, chosen by Riverpod at startup:
+  `RestAlert`, `Haptics`, `WakeLock`, `BatteryOptimizationPrompt`.
+
+## Data model rules
+
+- Every user-data row has a client-generated UUID, `updated_at`, `deleted_at` (soft delete)
+  and a `synced` flag. Timestamps are stored in UTC.
+- The bundled exercise library is read-only seed data and never syncs.
+- Sync (M5): hand-written. On reconnect push unsynced rows, then pull rows changed since the
+  last pull. Last write wins (single user).
+- JSON export / import (M2) as a manual backup.
+
+## Exercises and form
+
+- Bundled open dataset (free-exercise-db; licence to be verified before bundling) plus custom exercises.
+- Per exercise: personal "my cues" and "common mistakes" fields.
+- Heavy / light tag (defaults from compound / isolation), editable.
+- Tracking types: weight × reps · bodyweight reps ± added/assisted load · timed hold · progression variation.
+- Calisthenics progressions defined in bundled JSON (ordered variations).
+
+## Workout flow
+
+- Start "Next: <routine>" from the rotation, or an empty workout.
+- Scrolling list of exercises; the current set has steppers pre-filled with the suggestion
+  and a "Last: …" hint from the previous session.
+- Swap or add exercises for one session without changing the routine.
+- Warm-up set type "W": excluded from progression, PRs, volume and the RPE estimate.
+- No supersets.
+- Screen stays on during a workout; vibration on Done and at the end of rest.
+- Main actions in the thumb zone; tap targets at least 56 dp.
+
+## Rest timer
+
+- Global defaults: heavy 3:00, light 2:00. Starts automatically on Done. −30 / Skip / +30.
+- Full-screen rest screen.
+- Implementation stores the rest end time (no tick counter), shows a lock-screen notification
+  with a native countdown, and schedules an exact alarm (`USE_EXACT_ALARM`) for the end alert,
+  so it survives the process being killed.
+- One-time setup screen asking to exempt the app from battery optimisation ("Never sleeping").
+- Actual rest duration is recorded on every set.
+
+## Progression engine
+
+- Double progression per exercise: rep range (e.g. 8–12); when all sets hit the top,
+  suggest + increment and reset to the bottom.
+- Increments (kg): barbell 2.5, dumbbell 2, machine 5; editable per exercise.
+- Conservative loading: minimum 5 reps and an RPE 8 cap
+  (`load ≤ e1RM ÷ (1 + (targetReps + 2) / 30)`). Never prompts a 1RM test.
+- Reps in reserve (RIR): optional prompt after the last set of each exercise, on the rest screen;
+  when skipped, estimated from e1RM.
+- Short-rest rule: a set after less than 70 % of target rest that misses its reps does not count
+  as a miss; if it hits the target it still counts as a success.
+- Two consecutive misses → suggest a −10 % deload.
+- Calisthenics: hitting target reps / hold time suggests the next variation.
+- Everything is a suggestion; the user can always override.
+
+## Journal and analytics
+
+- Readiness check-in before a workout (optional): sleep hours + optional quality (1–5), energy (1–5).
+  Soreness and pain go into free-text notes.
+- Notes per session and per exercise. Bodyweight log.
+- e1RM trend (Epley, only from sets of ≤ 12 reps) · PR list · PR badges · training streak ·
+  hard sets per muscle group per week · consistency heatmap and session duration ·
+  sleep and energy vs e1RM · bodyweight trend. No tonnage.
+
+## Scheduling
+
+Rotation-based ("next routine in order", not fixed weekdays), with local reminder
+notifications on chosen training days.
+
+## UI
+
+- Dark theme only, Material 3, accent orange `#FF7A1A`.
+- Status colours: green = hit / PR, amber = short rest / deload suggestion, red = miss.
+- Numbers in Oswald with tabular figures; body text in Roboto.
+- Filled cards without borders, 12 dp corner radius.
+- Bottom tabs: Home · History · Exercises · Progress. Routines are managed from Home.
+
+## Engineering
+
+- Unit tests for `domain/` services only (progression, e1RM, RPE cap, short-rest rule,
+  deload rule, rotation order), table-driven.
+- GitHub Actions: `flutter analyze` + `flutter test` on every push. Signed release APK builds later.
+- MIT licence.
+
+## Milestones
+
+| # | Deliverable |
+|---|---|
+| M0 | Toolchain, project skeleton, theme, CI; Windows and Android builds working |
+| M1 | Exercise library + form cues, all tracking types, empty workout, set logging, warm-up sets, rest timer |
+| M2 | Routines, rotation, per-session swaps, reminders, JSON export / import |
+| M3 | Progression engine and RIR prompt |
+| M4 | Notes, readiness, bodyweight, analytics, PR badges, streak |
+| M5 | Supabase sync with auth and RLS |
+| Later | Calisthenics skill tree, video review, pose detection, Health Connect sleep import, AI insights, signed APK builds in CI |

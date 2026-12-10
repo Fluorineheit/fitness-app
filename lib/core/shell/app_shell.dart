@@ -1,0 +1,53 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Bottom-tab shell: Home · History · Exercises · Progress (DESIGN.md › UI).
+/// Tab bodies are placeholders until their milestones land.
+class AppShell extends StatefulWidget {
+  const AppShell({super.key});
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  int _index = 0;
+
+  static const _tabs = [
+    (label: 'Home', icon: Icons.home_outlined, milestone: 'M1–M2'),
+    (label: 'History', icon: Icons.history, milestone: 'M4'),
+    (label: 'Exercises', icon: Icons.menu_book_outlined, milestone: 'M1'),
+    (label: 'Progress', icon: Icons.show_chart, milestone: 'M4'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = _tabs[_index];
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(tab.label, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              Text(
+                'Coming in ${tab.milestone}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: [
+          for (final t in _tabs)
+            NavigationDestination(icon: Icon(t.icon), label: t.label),
+        ],
+      ),
+    );
+  }
+}
