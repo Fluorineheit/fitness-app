@@ -4,6 +4,8 @@ import 'package:gym_tracker/app.dart';
 import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
 import 'package:gym_tracker/features/exercises/providers.dart';
+import 'package:gym_tracker/features/exercises/ui/exercise_list_screen.dart';
+import 'package:gym_tracker/features/workout/providers.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The list is served from memory: a real database runs I/O outside the
@@ -32,6 +34,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          activeWorkoutProvider.overrideWith((ref) => Stream.value(null)),
           exerciseListProvider.overrideWith((ref) {
             final query = ref.watch(exerciseFilterProvider).query.toLowerCase();
             return Stream.value([
@@ -64,5 +67,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'ab'), findsNothing);
     expect(find.text('Barbell row'), findsOneWidget);
+  });
+
+  testWidgets('pick mode greys out exercises already in the workout', (
+    tester,
+  ) async {
+    final picked = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          exerciseListProvider.overrideWith((ref) => Stream.value(library)),
+        ],
+        child: MaterialApp(
+          home: ExerciseListScreen(
+            onPick: (e) => picked.add(e.id),
+            exclude: const {'row'},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Already in this workout'), findsOneWidget);
+    await tester.tap(find.text('Barbell row'));
+    await tester.tap(find.text('Ab crunch'));
+    expect(picked, ['crunch']);
   });
 }

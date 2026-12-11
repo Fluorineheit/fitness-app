@@ -7,13 +7,36 @@ import '../providers.dart';
 import 'custom_exercise_screen.dart';
 import 'exercise_detail_screen.dart';
 
+/// Opens the library in pick mode and returns the chosen exercise. The
+/// picker gets its own filter, so it starts clean and leaves the Exercises
+/// tab's search alone. Exercises in [exclude] are shown but cannot be picked.
+Future<Exercise?> pickExercise(
+  BuildContext context, {
+  Set<String> exclude = const {},
+}) => Navigator.of(context).push<Exercise>(
+  MaterialPageRoute(
+    builder: (route) => ProviderScope(
+      overrides: [
+        exerciseFilterProvider.overrideWith(ExerciseFilterNotifier.new),
+      ],
+      child: ExerciseListScreen(onPick: (e) => Navigator.of(route).pop(e)),
+    ),
+  ),
+);
+
 /// Exercises tab: search, a single-select filter row, and the library list.
 ///
 /// The filter lives in [exerciseFilterProvider] and outlives this screen
 /// (switching tabs rebuilds it), so the search field starts from the saved
 /// query instead of keeping its own text.
 class ExerciseListScreen extends ConsumerStatefulWidget {
-  const ExerciseListScreen({super.key});
+  const ExerciseListScreen({super.key, this.onPick, this.exclude = const {}});
+
+  /// Set in pick mode: tapping an exercise returns it instead of opening it.
+  final ValueChanged<Exercise>? onPick;
+
+  /// Pick mode only: ids already in the workout.
+  final Set<String> exclude;
 
   @override
   ConsumerState<ExerciseListScreen> createState() => _ExerciseListScreenState();
@@ -58,17 +81,18 @@ class _ExerciseListScreenState extends ConsumerState<ExerciseListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Exercises'),
+        title: Text(widget.onPick == null ? 'Exercises' : 'Add exercise'),
         actions: [
-          IconButton(
-            tooltip: 'Add custom exercise',
-            icon: const Icon(Icons.add),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const CustomExerciseScreen(),
+          if (widget.onPick == null)
+            IconButton(
+              tooltip: 'Add custom exercise',
+              icon: const Icon(Icons.add),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CustomExerciseScreen(),
+                ),
               ),
             ),
-          ),
         ],
       ),
       body: Column(
@@ -122,8 +146,11 @@ class _ExerciseListScreenState extends ConsumerState<ExerciseListScreen> {
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       itemCount: items.length,
-                      itemBuilder: (context, i) =>
-                          _ExerciseTile(exercise: items[i]),
+                      itemBuilder: (context, i) => _ExerciseTile(
+                        exercise: items[i],
+                        onPick: widget.onPick,
+                        taken: widget.exclude.contains(items[i].id),
+                      ),
                     ),
             ),
           ),
@@ -134,9 +161,17 @@ class _ExerciseListScreenState extends ConsumerState<ExerciseListScreen> {
 }
 
 class _ExerciseTile extends StatelessWidget {
-  const _ExerciseTile({required this.exercise});
+  const _ExerciseTile({
+    required this.exercise,
+    this.onPick,
+    this.taken = false,
+  });
 
   final Exercise exercise;
+  final ValueChanged<Exercise>? onPick;
+
+  /// Already in the workout: visible, but not pickable.
+  final bool taken;
 
   @override
   Widget build(BuildContext context) {
@@ -150,17 +185,30 @@ class _ExerciseTile extends StatelessWidget {
         child: ListTile(
           minTileHeight: 56,
           title: Text(exercise.name),
+          enabled: !taken,
           subtitle: Text(
-            '${exercise.muscleGroup.label} · ${exercise.trackingType.label}$step',
+            taken
+                ? 'Already in this workout'
+                : '${exercise.muscleGroup.label} · ${exercise.trackingType.label}$step',
           ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ExerciseDetailScreen(exerciseId: exercise.id),
-            ),
-          ),
+          trailing: onPick == null
+              ? const Icon(Icons.chevron_right)
+              : IconButton(
+                  tooltip: 'Form guide',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: () => _openDetail(context),
+                ),
+          onTap: onPick == null
+              ? () => _openDetail(context)
+              : () => onPick!(exercise),
         ),
       ),
     );
   }
+
+  void _openDetail(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ExerciseDetailScreen(exerciseId: exercise.id),
+    ),
+  );
 }

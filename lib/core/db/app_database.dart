@@ -5,6 +5,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../features/exercises/domain/exercise_classification.dart';
+import '../../features/workout/domain/set_rules.dart';
 
 part 'app_database.g.dart';
 
@@ -67,6 +68,52 @@ class ExerciseNotes extends Table with SyncColumns {
   Set<Column> get primaryKey => {exerciseId};
 }
 
+/// One training session. `finishedAt == null` means it is still in progress;
+/// there is at most one of those (not deleted) at a time.
+class Workouts extends Table with SyncColumns {
+  TextColumn get id => text()();
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get finishedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// An exercise as done in one workout, in the order it was added.
+class WorkoutExercises extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get workoutId => text().references(Workouts, #id)();
+  TextColumn get exerciseId => text().references(Exercises, #id)();
+  IntColumn get position => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// One set. Which value columns are used depends on the exercise's
+/// [TrackingType]: weight × reps, bodyweight reps with `weightKg` as added
+/// (+) or assisted (−) load, or a hold in `seconds`.
+/// `completedAt == null` means the set is planned but not done yet.
+class WorkoutSets extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get workoutExerciseId =>
+      text().references(WorkoutExercises, #id)();
+
+  /// Creation order; warm-up sets are listed before working sets.
+  IntColumn get position => integer()();
+  TextColumn get kind => textEnum<SetKind>()();
+  RealColumn get weightKg => real().nullable()();
+  IntColumn get reps => integer().nullable()();
+  IntColumn get seconds => integer().nullable()();
+  DateTimeColumn get completedAt => dateTime().nullable()();
+
+  /// Actual rest taken before this set (rest timer, M1 slice 3).
+  IntColumn get restSeconds => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Small key/value store for app bookkeeping, e.g. the seed version.
 class AppMeta extends Table {
   TextColumn get key => text()();
@@ -76,7 +123,16 @@ class AppMeta extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Exercises, ExerciseNotes, AppMeta])
+@DriftDatabase(
+  tables: [
+    Exercises,
+    ExerciseNotes,
+    Workouts,
+    WorkoutExercises,
+    WorkoutSets,
+    AppMeta,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   /// Stored in the app's private support folder (on Windows under
   /// %APPDATA%, not the user's Documents).
@@ -92,11 +148,18 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(workouts);
+        await m.createTable(workoutExercises);
+        await m.createTable(workoutSets);
+      }
+    },
     beforeOpen: (details) => customStatement('PRAGMA foreign_keys = ON'),
   );
 }

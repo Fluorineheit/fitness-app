@@ -37,12 +37,15 @@ class ExerciseFilterNotifier extends Notifier<ExerciseFilter> {
 final exerciseFilterProvider =
     NotifierProvider<ExerciseFilterNotifier, ExerciseFilter>(
       ExerciseFilterNotifier.new,
+      // Overridden in a nested scope by the exercise picker.
+      dependencies: const [],
     );
 
 final exerciseListProvider = StreamProvider.autoDispose<List<Exercise>>(
   (ref) => ref
       .watch(exerciseRepositoryProvider)
       .watchExercises(ref.watch(exerciseFilterProvider)),
+  dependencies: [exerciseFilterProvider],
 );
 
 final exerciseDetailProvider = StreamProvider.autoDispose

@@ -133,7 +133,7 @@ notifications on chosen training days.
 | # | Deliverable |
 |---|---|
 | M0 | Toolchain, project skeleton, theme, CI; Windows and Android builds working |
-| M1 | Exercise library + form cues, all tracking types, empty workout, set logging, warm-up sets, rest timer |
+| M1 | Exercise library + form cues, all tracking types, empty workout, set logging, warm-up sets, basic history list, rest timer |
 | M2 | Routines, rotation, per-session swaps, reminders, JSON export / import |
 | M3 | Progression engine and RIR prompt |
 | M4 | Notes, readiness, bodyweight, analytics, PR badges, streak |
