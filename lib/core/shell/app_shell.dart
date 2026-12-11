@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/exercises/ui/exercise_list_screen.dart';
+
 /// Bottom-tab shell: Home · History · Exercises · Progress (DESIGN.md › UI).
-/// Tab bodies are placeholders until their milestones land.
+/// Tabs without a screen yet show a placeholder naming their milestone.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -23,23 +25,28 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final tab = _tabs[_index];
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(tab.label, style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text(
-                'Coming in ${tab.milestone}',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+      body: _index == 2
+          ? const ExerciseListScreen()
+          : SafeArea(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tab.label,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Coming in ${tab.milestone}',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

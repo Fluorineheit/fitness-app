@@ -1,0 +1,68 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_tracker/app.dart';
+import 'package:gym_tracker/core/db/app_database.dart';
+import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
+import 'package:gym_tracker/features/exercises/providers.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The list is served from memory: a real database runs I/O outside the
+/// widget-test fake clock, which leaves the loading spinner running forever.
+void main() {
+  final now = DateTime.utc(2026);
+  final library = [
+    for (final (id, name) in [('crunch', 'Ab crunch'), ('row', 'Barbell row')])
+      Exercise(
+        id: id,
+        source: ExerciseSource.dataset,
+        name: name,
+        trackingType: TrackingType.weightReps,
+        loadClass: LoadClass.heavy,
+        muscleGroup: MuscleGroup.other,
+        primaryMuscles: const [],
+        secondaryMuscles: const [],
+        instructions: const [],
+        images: const [],
+        updatedAt: now,
+        synced: true,
+      ),
+  ];
+
+  testWidgets('search text survives switching tabs', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          exerciseListProvider.overrideWith((ref) {
+            final query = ref.watch(exerciseFilterProvider).query.toLowerCase();
+            return Stream.value([
+              for (final e in library)
+                if (e.name.toLowerCase().contains(query)) e,
+            ]);
+          }),
+        ],
+        child: const RepforgeApp(),
+      ),
+    );
+
+    await tester.tap(find.text('Exercises').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'ab');
+    await tester.pumpAndSettle();
+    expect(find.text('Ab crunch'), findsOneWidget);
+    expect(find.text('Barbell row'), findsNothing);
+
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exercises').last);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 'ab'), findsOneWidget);
+    expect(find.text('Ab crunch'), findsOneWidget);
+    expect(find.text('Barbell row'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'ab'), findsNothing);
+    expect(find.text('Barbell row'), findsOneWidget);
+  });
+}

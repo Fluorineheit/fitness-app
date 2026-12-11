@@ -1,0 +1,232 @@
+[
+  {
+    "id": "cal_dead_hang",
+    "name": "Dead hang",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["forearms"],
+    "secondaryMuscles": ["lats", "shoulders"],
+    "instructions": [
+      "Grip the bar slightly wider than shoulder width, arms fully straight.",
+      "Let your shoulders rise towards your ears without shrugging hard, legs together.",
+      "Breathe steadily and hold for the target time."
+    ]
+  },
+  {
+    "id": "cal_false_grip_hang",
+    "name": "False-grip hang",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["forearms"],
+    "secondaryMuscles": ["lats"],
+    "instructions": [
+      "Rest the bar on the heel of your palm with the wrist bent over the top.",
+      "Hang with straight arms while keeping the wrist position.",
+      "Builds the grip needed for a strict muscle-up."
+    ]
+  },
+  {
+    "id": "cal_hollow_hold",
+    "name": "Hollow body hold",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Lie on your back, press your lower back into the floor.",
+      "Lift legs and shoulders off the floor, arms overhead, body like a shallow banana.",
+      "Bend the knees to make it easier; never let the lower back lift."
+    ]
+  },
+  {
+    "id": "cal_chest_to_bar_pullup",
+    "name": "Chest-to-bar pull-up",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["biceps", "middle back"],
+    "instructions": [
+      "Start from a dead hang with an overhand grip.",
+      "Pull until your chest touches the bar, driving elbows down and back.",
+      "Lower under control to straight arms."
+    ]
+  },
+  {
+    "id": "cal_straight_bar_dip",
+    "name": "Straight bar dip",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["triceps"],
+    "secondaryMuscles": ["chest", "shoulders"],
+    "instructions": [
+      "Support yourself on top of a straight bar, arms locked, bar at hip height.",
+      "Lean forward slightly and lower until the bar is near your chest.",
+      "Press back up to locked arms. This is the top half of a muscle-up."
+    ]
+  },
+  {
+    "id": "cal_negative_muscle_up",
+    "name": "Negative muscle-up",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["triceps", "chest"],
+    "chain": "muscle_up",
+    "step": 1,
+    "instructions": [
+      "Jump or step to the top support position over the bar.",
+      "Lower slowly through the dip, the transition and the pull, taking 3-5 seconds.",
+      "Keep the bar close to your body through the transition."
+    ]
+  },
+  {
+    "id": "cal_banded_muscle_up",
+    "name": "Banded muscle-up",
+    "trackingType": "bodyweightReps",
+    "equipment": "bands",
+    "mechanic": "compound",
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["triceps", "chest"],
+    "chain": "muscle_up",
+    "step": 2,
+    "instructions": [
+      "Loop a band over the bar and place a knee or foot in it.",
+      "Pull explosively towards your lower chest, then roll the wrists over the bar.",
+      "Lean forward and press out of the dip. Log the band as assistance."
+    ]
+  },
+  {
+    "id": "cal_strict_muscle_up",
+    "name": "Strict muscle-up",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["triceps", "chest", "abdominals"],
+    "chain": "muscle_up",
+    "step": 3,
+    "instructions": [
+      "Start from a dead hang (false grip optional), no kipping.",
+      "Pull high and fast to the lower chest, then lean over the bar in the transition.",
+      "Press out to locked arms on top. Control the way down."
+    ]
+  },
+  {
+    "id": "cal_foot_supported_l_sit",
+    "name": "Foot-supported L-sit",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["triceps", "shoulders"],
+    "chain": "l_sit",
+    "step": 1,
+    "instructions": [
+      "Sit between parallettes or on the floor with hands beside the hips.",
+      "Press down to lift the hips, heels staying lightly on the floor.",
+      "Shoulders pushed down away from the ears, arms locked."
+    ]
+  },
+  {
+    "id": "cal_tuck_l_sit",
+    "name": "Tuck L-sit",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["triceps", "shoulders"],
+    "chain": "l_sit",
+    "step": 2,
+    "instructions": [
+      "Press up with locked arms and pull both knees to the chest.",
+      "Keep the shoulders depressed and the hips level with the hands.",
+      "Hold without letting the feet touch down."
+    ]
+  },
+  {
+    "id": "cal_one_leg_l_sit",
+    "name": "One-leg L-sit",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["quadriceps", "triceps"],
+    "chain": "l_sit",
+    "step": 3,
+    "instructions": [
+      "From a tuck L-sit, straighten one leg in front, the other stays tucked.",
+      "Lock the straight knee and point the toes.",
+      "Alternate the straight leg between sets."
+    ]
+  },
+  {
+    "id": "cal_l_sit",
+    "name": "L-sit",
+    "trackingType": "hold",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["quadriceps", "triceps", "shoulders"],
+    "chain": "l_sit",
+    "step": 4,
+    "instructions": [
+      "Press up with locked arms and hold both legs straight, parallel to the floor.",
+      "Knees locked, toes pointed, shoulders pushed down.",
+      "If the legs drop, end the set rather than bending the knees."
+    ]
+  },
+  {
+    "id": "cal_assisted_pistol_squat",
+    "name": "Assisted pistol squat",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings"],
+    "chain": "pistol",
+    "step": 1,
+    "instructions": [
+      "Hold a pole, doorframe or band for balance and stand on one leg.",
+      "Sit down as deep as you can with the free leg forward, heel staying down.",
+      "Use the hands only for balance, not to pull yourself up."
+    ]
+  },
+  {
+    "id": "cal_box_pistol_squat",
+    "name": "Box pistol squat",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings"],
+    "chain": "pistol",
+    "step": 2,
+    "instructions": [
+      "Stand on one leg in front of a box or bench.",
+      "Lower under control until you touch the box, without dropping onto it.",
+      "Stand back up without rocking. Use a lower box to progress."
+    ]
+  },
+  {
+    "id": "cal_pistol_squat",
+    "name": "Pistol squat",
+    "trackingType": "bodyweightReps",
+    "equipment": "body only",
+    "mechanic": "compound",
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings", "abdominals"],
+    "chain": "pistol",
+    "step": 3,
+    "instructions": [
+      "Stand on one leg with the other leg straight out in front.",
+      "Squat to full depth, keeping the heel down and the knee tracking over the toes.",
+      "Stand up without support. Add load via a held weight once 3 x 8 is easy."
+    ]
+  }
+]

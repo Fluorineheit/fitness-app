@@ -1,0 +1,51 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../../core/db/app_database.dart';
+import '../../core/db/database_provider.dart';
+import 'data/exercise_photo_cache.dart';
+import 'data/exercise_repository.dart';
+import 'domain/exercise_classification.dart';
+
+final exerciseRepositoryProvider = Provider(
+  (ref) => ExerciseRepository(ref.watch(databaseProvider)),
+);
+
+final exercisePhotoCacheProvider = Provider(
+  (ref) => ExercisePhotoCache(http.Client()),
+);
+
+class ExerciseFilterNotifier extends Notifier<ExerciseFilter> {
+  @override
+  ExerciseFilter build() => const ExerciseFilter();
+
+  void search(String query) => state = ExerciseFilter(
+    query: query,
+    group: state.group,
+    calisthenicsOnly: state.calisthenicsOnly,
+  );
+
+  /// Both `null`/false = "All".
+  void select({MuscleGroup? group, bool calisthenicsOnly = false}) =>
+      state = ExerciseFilter(
+        query: state.query,
+        group: group,
+        calisthenicsOnly: calisthenicsOnly,
+      );
+}
+
+final exerciseFilterProvider =
+    NotifierProvider<ExerciseFilterNotifier, ExerciseFilter>(
+      ExerciseFilterNotifier.new,
+    );
+
+final exerciseListProvider = StreamProvider.autoDispose<List<Exercise>>(
+  (ref) => ref
+      .watch(exerciseRepositoryProvider)
+      .watchExercises(ref.watch(exerciseFilterProvider)),
+);
+
+final exerciseDetailProvider = StreamProvider.autoDispose
+    .family<ExerciseDetail?, String>(
+      (ref, id) => ref.watch(exerciseRepositoryProvider).watchExercise(id),
+    );
