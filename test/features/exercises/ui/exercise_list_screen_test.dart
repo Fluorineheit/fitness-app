@@ -6,6 +6,9 @@ import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
 import 'package:gym_tracker/features/exercises/providers.dart';
 import 'package:gym_tracker/features/exercises/ui/exercise_list_screen.dart';
+import 'package:gym_tracker/features/reminders/domain/reminder_rules.dart';
+import 'package:gym_tracker/features/reminders/providers.dart';
+import 'package:gym_tracker/features/routines/providers.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +39,12 @@ void main() {
       ProviderScope(
         overrides: [
           activeWorkoutProvider.overrideWith((ref) => Stream.value(null)),
+          routinesProvider.overrideWith((ref) => Stream.value(const [])),
+          rotationProvider.overrideWith((ref) => Stream.value(null)),
+          reminderSyncProvider.overrideWith((ref) async {}),
+          reminderSettingsProvider.overrideWith(
+            (ref) => Stream.value(const ReminderSettings()),
+          ),
           exerciseListProvider.overrideWith((ref) {
             final query = ref.watch(exerciseFilterProvider).query.toLowerCase();
             return Stream.value([

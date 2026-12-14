@@ -5,6 +5,8 @@ import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/core/theme/app_theme.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
 import 'package:gym_tracker/features/exercises/ui/exercise_thumb.dart';
+import 'package:gym_tracker/features/reminders/domain/reminder_rules.dart';
+import 'package:gym_tracker/features/reminders/providers.dart';
 import 'package:gym_tracker/features/routines/data/routine_repository.dart';
 import 'package:gym_tracker/features/routines/providers.dart';
 import 'package:gym_tracker/features/routines/ui/routine_editor_screen.dart';
@@ -102,6 +104,11 @@ void main() {
           ),
           routineProvider('push').overrideWith((ref) => Stream.value(push)),
           activeWorkoutProvider.overrideWith((ref) => Stream.value(null)),
+          reminderSettingsProvider.overrideWith(
+            (ref) => Stream.value(
+              const ReminderSettings(days: {1, 3, 5}, hour: 7, minute: 30),
+            ),
+          ),
           rotationProvider.overrideWith(
             (ref) => Stream.value(
               RotationView(
@@ -172,6 +179,7 @@ void main() {
     expect(find.text('Skip to Pull A'), findsOneWidget);
     expect(find.text('Choose routine…'), findsOneWidget);
     expect(find.text('2 in rotation: Push A → Pull A'), findsOneWidget);
+    expect(find.text('Mon, Wed, Fri at 7:30'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('Choose routine…'));

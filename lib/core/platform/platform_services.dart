@@ -29,6 +29,22 @@ abstract interface class RestAlert {
   Future<void> cancel();
 }
 
+/// Training-day reminders scheduled on the phone.
+abstract interface class TrainingReminders {
+  /// Asks for the notification permission (Android 13+). True if granted.
+  Future<bool> requestPermission();
+
+  /// Replaces every scheduled reminder with one at each of [times] (local).
+  Future<void> replaceAll(
+    List<DateTime> times, {
+    required String title,
+    required String body,
+  });
+
+  /// Shows a reminder right now, to check how it looks and sounds.
+  Future<void> showNow({required String title, required String body});
+}
+
 abstract interface class Haptics {
   /// A short tick, e.g. on Done.
   void tap();
@@ -51,39 +67,45 @@ abstract interface class BatteryOptimizationPrompt {
 
 // ---- Android ---------------------------------------------------------------
 
-class AndroidRestAlert implements RestAlert {
-  AndroidRestAlert() {
-    tzdata.initializeTimeZones();
-  }
+/// Android fixes a channel's vibration once it exists, so a new pattern
+/// needs a new channel id; these old ids are deleted at start-up.
+const _oldChannels = ['rest_over'];
 
+Future<AndroidFlutterLocalNotificationsPlugin?>? _notificationsReady;
+
+/// The notifications plugin, set up once for the rest alert and reminders.
+Future<AndroidFlutterLocalNotificationsPlugin?> _notifications() =>
+    _notificationsReady ??= () async {
+      tzdata.initializeTimeZones();
+      final android = FlutterLocalNotificationsPlugin()
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      await android?.initialize(
+        settings: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+      );
+      for (final id in _oldChannels) {
+        await android?.deleteNotificationChannel(channelId: id);
+      }
+      return android;
+    }();
+
+Future<AndroidScheduleMode> _scheduleMode(
+  AndroidFlutterLocalNotificationsPlugin android,
+) async => await android.canScheduleExactNotifications() ?? false
+    ? AndroidScheduleMode.exactAllowWhileIdle
+    : AndroidScheduleMode.inexactAllowWhileIdle;
+
+class AndroidRestAlert implements RestAlert {
   static const _countdownId = 1;
   static const _overId = 2;
-
-  /// Android fixes a channel's vibration once it exists, so a new pattern
-  /// needs a new channel id; [_oldOverChannels] are deleted at start-up.
   static const _overChannel = 'rest_over_2buzz';
-  static const _oldOverChannels = ['rest_over'];
 
   /// Two medium buzzes: wait 0, buzz 400 ms, pause 250 ms, buzz 400 ms.
   static final _overVibration = Int64List.fromList([0, 400, 250, 400]);
 
-  final _plugin = FlutterLocalNotificationsPlugin();
-  Future<AndroidFlutterLocalNotificationsPlugin?>? _ready;
-
   Future<AndroidFlutterLocalNotificationsPlugin?> get _android =>
-      _ready ??= () async {
-        final android = _plugin
-            .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin
-            >();
-        await android?.initialize(
-          settings: const AndroidInitializationSettings('@mipmap/ic_launcher'),
-        );
-        for (final id in _oldOverChannels) {
-          await android?.deleteNotificationChannel(channelId: id);
-        }
-        return android;
-      }();
+      _notifications();
 
   @override
   Future<bool> requestPermission() async =>
@@ -126,15 +148,12 @@ class AndroidRestAlert implements RestAlert {
 
     final end = tz.TZDateTime.from(endsAt, tz.UTC);
     if (!end.isAfter(tz.TZDateTime.now(tz.UTC))) return;
-    final exact = await android.canScheduleExactNotifications() ?? false;
     await android.zonedSchedule(
       id: _overId,
       title: 'Rest over',
       body: body,
       scheduledDate: end,
-      scheduleMode: exact
-          ? AndroidScheduleMode.exactAllowWhileIdle
-          : AndroidScheduleMode.inexactAllowWhileIdle,
+      scheduleMode: await _scheduleMode(android),
       notificationDetails: AndroidNotificationDetails(
         _overChannel,
         'Rest over',
@@ -155,6 +174,63 @@ class AndroidRestAlert implements RestAlert {
     final android = await _android;
     await android?.cancel(id: _countdownId);
     await android?.cancel(id: _overId);
+  }
+}
+
+class AndroidTrainingReminders implements TrainingReminders {
+  /// Reminder ids: one per day of the scheduling horizon.
+  static const _firstId = 1000;
+  static const _maxReminders = 60;
+  static const _testId = 999;
+
+  static const _details = AndroidNotificationDetails(
+    'training_reminder',
+    'Training reminders',
+    channelDescription: 'On your training days, which routine is next',
+    importance: Importance.defaultImportance,
+    priority: Priority.defaultPriority,
+    category: AndroidNotificationCategory.reminder,
+  );
+
+  @override
+  Future<void> showNow({required String title, required String body}) async {
+    await (await _notifications())?.show(
+      id: _testId,
+      title: title,
+      body: body,
+      notificationDetails: _details,
+    );
+  }
+
+  @override
+  Future<bool> requestPermission() async =>
+      await (await _notifications())?.requestNotificationsPermission() ?? false;
+
+  @override
+  Future<void> replaceAll(
+    List<DateTime> times, {
+    required String title,
+    required String body,
+  }) async {
+    final android = await _notifications();
+    if (android == null) return;
+    for (var i = 0; i < _maxReminders; i++) {
+      await android.cancel(id: _firstId + i);
+    }
+    if (times.isEmpty) return;
+    final mode = await _scheduleMode(android);
+    for (final (i, at) in times.take(_maxReminders).indexed) {
+      await android.zonedSchedule(
+        id: _firstId + i,
+        title: title,
+        body: body,
+        // Local wall-clock time turned into an instant; the device keeps
+        // daylight-saving changes right because each date is computed alone.
+        scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
+        scheduleMode: mode,
+        notificationDetails: _details,
+      );
+    }
   }
 }
 
@@ -197,6 +273,23 @@ class NoRestAlert implements RestAlert {
 
   @override
   Future<void> cancel() async {}
+}
+
+class NoTrainingReminders implements TrainingReminders {
+  const NoTrainingReminders();
+
+  @override
+  Future<bool> requestPermission() async => true;
+
+  @override
+  Future<void> replaceAll(
+    List<DateTime> times, {
+    required String title,
+    required String body,
+  }) async {}
+
+  @override
+  Future<void> showNow({required String title, required String body}) async {}
 }
 
 class NoHaptics implements Haptics {

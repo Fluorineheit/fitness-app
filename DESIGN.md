@@ -124,6 +124,14 @@ test/              unit tests for every domain/ service
 Rotation-based ("next routine in order", not fixed weekdays), with local reminder
 notifications on chosen training days.
 
+- Reminders: chosen weekdays + one time (default 18:00), set from Home. The notification says
+  "Next up: <routine>". A day you already trained (finished, or a workout in progress) is skipped.
+- Scheduled as one-off notifications for the next 28 days and rescheduled whenever the settings,
+  the next routine or today's training change while the app runs, so the text stays current.
+  Settings live in app_meta (device-local).
+- Planned: a Settings screen with a Debug section. "Send a test reminder" goes there (built and
+  checked on the phone in M2; its button is commented out in reminder_sheet.dart until then).
+
 ## UI
 
 - Dark theme only, Material 3, accent orange `#FF7A1A`.

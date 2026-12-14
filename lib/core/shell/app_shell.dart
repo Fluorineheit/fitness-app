@@ -1,19 +1,21 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/exercises/ui/exercise_list_screen.dart';
+import '../../features/reminders/providers.dart';
 import '../../features/history/ui/history_screen.dart';
 import '../../features/workout/ui/home_screen.dart';
 
 /// Bottom-tab shell: Home · History · Exercises · Progress (DESIGN.md › UI).
 /// Tabs without a screen yet show a placeholder naming their milestone.
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> {
   int _index = 0;
 
   static const _tabs = [
@@ -25,6 +27,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    // Keeps the training reminders rescheduled while the app runs.
+    ref.listen(reminderSyncProvider, (_, _) {});
     final tab = _tabs[_index];
     return Scaffold(
       body: switch (_index) {

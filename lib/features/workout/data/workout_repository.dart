@@ -196,6 +196,15 @@ class WorkoutRepository {
     );
   }
 
+  /// When the latest finished workout started; null if none yet.
+  Future<DateTime?> lastFinishedStart() async =>
+      (await (_db.select(_db.workouts)
+                ..where((w) => w.finishedAt.isNotNull() & w.deletedAt.isNull())
+                ..orderBy([(w) => OrderingTerm.desc(w.startedAt)])
+                ..limit(1))
+              .getSingleOrNull())
+          ?.startedAt;
+
   Future<List<WorkoutSummary>> loadHistory() async {
     final workouts =
         await (_db.select(_db.workouts)

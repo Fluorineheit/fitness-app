@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gym_tracker/app.dart';
+import 'package:gym_tracker/features/reminders/domain/reminder_rules.dart';
+import 'package:gym_tracker/features/reminders/providers.dart';
 import 'package:gym_tracker/features/routines/providers.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
 
@@ -16,6 +18,10 @@ void main() {
           historyProvider.overrideWith((ref) => Stream.value(const [])),
           routinesProvider.overrideWith((ref) => Stream.value(const [])),
           rotationProvider.overrideWith((ref) => Stream.value(null)),
+          reminderSyncProvider.overrideWith((ref) async {}),
+          reminderSettingsProvider.overrideWith(
+            (ref) => Stream.value(const ReminderSettings()),
+          ),
         ],
         child: const RepforgeApp(),
       ),
@@ -30,6 +36,7 @@ void main() {
       find.text('Plan your workouts and the order you do them in'),
       findsOneWidget,
     );
+    expect(find.text('Off · pick your training days'), findsOneWidget);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();

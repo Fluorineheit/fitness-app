@@ -13,6 +13,12 @@ final restAlertProvider = Provider<RestAlert>(
       ref.watch(isAndroidProvider) ? AndroidRestAlert() : const NoRestAlert(),
 );
 
+final trainingRemindersProvider = Provider<TrainingReminders>(
+  (ref) => ref.watch(isAndroidProvider)
+      ? AndroidTrainingReminders()
+      : const NoTrainingReminders(),
+);
+
 final hapticsProvider = Provider<Haptics>(
   (ref) => ref.watch(isAndroidProvider) ? AndroidHaptics() : const NoHaptics(),
 );
