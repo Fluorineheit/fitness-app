@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -30,9 +32,6 @@ abstract interface class RestAlert {
 abstract interface class Haptics {
   /// A short tick, e.g. on Done.
   void tap();
-
-  /// A strong buzz when rest is over and the app is open.
-  void restOver();
 }
 
 /// Keeps the screen on during a workout.
@@ -60,6 +59,14 @@ class AndroidRestAlert implements RestAlert {
   static const _countdownId = 1;
   static const _overId = 2;
 
+  /// Android fixes a channel's vibration once it exists, so a new pattern
+  /// needs a new channel id; [_oldOverChannels] are deleted at start-up.
+  static const _overChannel = 'rest_over_2buzz';
+  static const _oldOverChannels = ['rest_over'];
+
+  /// Two medium buzzes: wait 0, buzz 400 ms, pause 250 ms, buzz 400 ms.
+  static final _overVibration = Int64List.fromList([0, 400, 250, 400]);
+
   final _plugin = FlutterLocalNotificationsPlugin();
   Future<AndroidFlutterLocalNotificationsPlugin?>? _ready;
 
@@ -72,6 +79,9 @@ class AndroidRestAlert implements RestAlert {
         await android?.initialize(
           settings: const AndroidInitializationSettings('@mipmap/ic_launcher'),
         );
+        for (final id in _oldOverChannels) {
+          await android?.deleteNotificationChannel(channelId: id);
+        }
         return android;
       }();
 
@@ -125,13 +135,14 @@ class AndroidRestAlert implements RestAlert {
       scheduleMode: exact
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle,
-      notificationDetails: const AndroidNotificationDetails(
-        'rest_over',
+      notificationDetails: AndroidNotificationDetails(
+        _overChannel,
         'Rest over',
         channelDescription: 'Alert when the rest timer ends',
         importance: Importance.high,
         priority: Priority.high,
         enableVibration: true,
+        vibrationPattern: _overVibration,
         visibility: NotificationVisibility.public,
         category: AndroidNotificationCategory.alarm,
         timeoutAfter: 60000,
@@ -150,14 +161,6 @@ class AndroidRestAlert implements RestAlert {
 class AndroidHaptics implements Haptics {
   @override
   void tap() => HapticFeedback.mediumImpact();
-
-  @override
-  void restOver() async {
-    for (var i = 0; i < 3; i++) {
-      await HapticFeedback.heavyImpact();
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-    }
-  }
 }
 
 class PluginWakeLock implements WakeLock {
@@ -201,9 +204,6 @@ class NoHaptics implements Haptics {
 
   @override
   void tap() {}
-
-  @override
-  void restOver() {}
 }
 
 class NoWakeLock implements WakeLock {

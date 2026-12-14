@@ -43,7 +43,12 @@ class ExerciseDetailScreen extends ConsumerWidget {
         return Scaffold(
           appBar: AppBar(title: Text(e.name)),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               if (e.images.isNotEmpty) _Photos(paths: e.images),
               const SizedBox(height: 12),

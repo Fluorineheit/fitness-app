@@ -144,7 +144,12 @@ class _ExerciseListScreenState extends ConsumerState<ExerciseListScreen> {
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        8,
+                        16,
+                        16 + MediaQuery.paddingOf(context).bottom,
+                      ),
                       itemCount: items.length,
                       itemBuilder: (context, i) => _ExerciseTile(
                         exercise: items[i],

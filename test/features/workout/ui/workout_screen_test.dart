@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -182,6 +185,162 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('exercise cards collapse to a summary and expand again', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          workoutProvider('w').overrideWith((ref) => Stream.value(view)),
+          workoutRepositoryProvider.overrideWithValue(WorkoutRepository(db)),
+          restStoreProvider.overrideWithValue(RestStore(db)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const WorkoutScreen(workoutId: 'w'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    const bench = 'Barbell Bench Press - Medium Grip';
+    const summary = '2 of 4 sets done · 62.5 kg × 8';
+    expect(find.text('62.5'), findsOneWidget, reason: 'bench stepper shown');
+
+    await tester.tap(find.text(bench));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(summary), findsOneWidget);
+    expect(find.text('62.5'), findsNothing);
+    expect(find.text('Last: 60 kg × 8, 8, 7'), findsNothing);
+
+    await tester.tap(find.text(bench));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(summary), findsNothing);
+    expect(find.text('62.5'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(PopupMenuButton<void>),
+      ),
+    );
+    // Let the menu finish opening; taps are ignored while it animates.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.tap(find.text('Collapse all'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Done'), findsNothing, reason: 'every card collapsed');
+    expect(find.text('0 of 1 sets done'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Done starts the rest even though its card is replaced', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    // After Done, bench set 2 is done and set 3 becomes the current set, so
+    // the widget whose Done was pressed is removed (the bug seen on phone).
+    final bench = view.exercises.first;
+    final pressed = bench.sets[2];
+    final after = WorkoutView(
+      workout: view.workout,
+      exercises: [
+        WorkoutExerciseView(
+          entry: bench.entry,
+          exercise: bench.exercise,
+          lastSets: bench.lastSets,
+          sets: [
+            for (final s in bench.sets)
+              s.id == pressed.id ? s.copyWith(completedAt: Value(t)) : s,
+          ],
+        ),
+        ...view.exercises.skip(1),
+      ],
+    );
+    final views = StreamController<WorkoutView?>()..add(view);
+    addTearDown(views.close);
+    final repo = _FakeRepo(db, views, after);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          workoutProvider('w').overrideWith((ref) => views.stream),
+          workoutRepositoryProvider.overrideWithValue(repo),
+          restStoreProvider.overrideWithValue(_MemoryRestStore(db)),
+          clockProvider.overrideWithValue(() => t),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const WorkoutScreen(workoutId: 'w'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.text('Done').first);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    expect(repo.completed, [pressed.id]);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Skip rest'), findsOneWidget, reason: 'rest screen open');
+    expect(find.text('3:00'), findsOneWidget, reason: 'heavy lift: 3 min');
+
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+/// Completes sets in memory and publishes the next view, like the database
+/// stream would.
+class _FakeRepo extends WorkoutRepository {
+  _FakeRepo(super.db, this.views, this.after);
+
+  final StreamController<WorkoutView?> views;
+  final WorkoutView after;
+  final completed = <String>[];
+
+  @override
+  Future<void> completeSet(String setId) async {
+    completed.add(setId);
+    views.add(after);
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  @override
+  Future<WorkoutView?> loadWorkout(String id) async => after;
+}
+
+/// Keeps nothing, so no database I/O runs under the widget-test clock.
+class _MemoryRestStore extends RestStore {
+  _MemoryRestStore(super.db);
+
+  @override
+  Future<StoredRest?> load() async => null;
+
+  @override
+  Future<void> save(StoredRest rest) async {}
+
+  @override
+  Future<void> clear() async {}
 }
 
 /// A rest that is already running, without timers or storage.

@@ -15,6 +15,10 @@ import 'set_widgets.dart';
 
 /// Done: marks the set done, starts the rest for its heavy / light class and
 /// opens the rest screen.
+///
+/// Completing the set removes the widget that called this (the next set
+/// takes its place), so everything taken from [ref] and [context] is read
+/// before the first await.
 Future<void> completeSetAndRest(
   BuildContext context,
   WidgetRef ref, {
@@ -23,21 +27,23 @@ Future<void> completeSetAndRest(
   required WorkoutSet set,
 }) async {
   final repo = ref.read(workoutRepositoryProvider);
+  final haptics = ref.read(hapticsProvider);
+  final rest = ref.read(restControllerProvider.notifier);
+  final navigator = Navigator.of(context);
+
   await repo.completeSet(set.id);
-  ref.read(hapticsProvider).tap();
+  haptics.tap();
 
   final next = (await repo.loadWorkout(workoutId))?.nextOpenSet(item.entry.id);
-  await ref
-      .read(restControllerProvider.notifier)
-      .start(
-        setId: set.id,
-        length: RestRules.target(item.loadClass, set.kind),
-        title: 'Resting · ${item.exercise.name}',
-        body: next == null
-            ? 'All sets done. Finish when ready.'
-            : 'Next: ${describeNext(next)}',
-      );
-  if (context.mounted) openRestScreen(context, workoutId);
+  await rest.start(
+    setId: set.id,
+    length: RestRules.target(item.loadClass, set.kind),
+    title: 'Resting · ${item.exercise.name}',
+    body: next == null
+        ? 'All sets done. Finish when ready.'
+        : 'Next: ${describeNext(next)}',
+  );
+  if (navigator.mounted) _pushRestScreen(navigator, workoutId);
 }
 
 /// "Bench press · set 3 · 60 kg × 8".
@@ -49,7 +55,10 @@ String describeNext(({WorkoutExerciseView exercise, WorkoutSet set}) next) {
 }
 
 void openRestScreen(BuildContext context, String workoutId) =>
-    Navigator.of(context).push(
+    _pushRestScreen(Navigator.of(context), workoutId);
+
+void _pushRestScreen(NavigatorState navigator, String workoutId) =>
+    navigator.push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => RestScreen(workoutId: workoutId),

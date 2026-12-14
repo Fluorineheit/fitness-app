@@ -20,7 +20,12 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Repforge')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           switch (active) {
             AsyncData(value: final w?) => _ResumeCard(workout: w),
@@ -74,9 +79,19 @@ class _StartCard extends ConsumerWidget {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () async {
+              // Starting swaps this card for the Resume card, so take what
+              // is needed from context and ref before that happens.
+              final navigator = Navigator.of(context);
+              final repo = ref.read(workoutRepositoryProvider);
               await maybeAskRestSetup(context, ref);
-              final id = await ref.read(workoutRepositoryProvider).start();
-              if (context.mounted) _open(context, id);
+              final id = await repo.start();
+              if (navigator.mounted) {
+                navigator.push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WorkoutScreen(workoutId: id),
+                  ),
+                );
+              }
             },
             icon: const Icon(Icons.play_arrow),
             label: const Text('Start empty workout'),

@@ -71,7 +71,7 @@ test/              unit tests for every domain/ service
 - Swap or add exercises for one session without changing the routine.
 - Warm-up set type "W": excluded from progression, PRs, volume and the RPE estimate.
 - No supersets.
-- Screen stays on during a workout; vibration on Done and at the end of rest.
+- Screen stays on during a workout; a short tick on Done; at the end of rest the "Rest over" notification buzzes twice (400 ms, pause, 400 ms), app open or not.
 - Main actions in the thumb zone; tap targets at least 56 dp.
 
 ## Rest timer

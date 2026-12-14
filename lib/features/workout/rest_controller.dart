@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/database_provider.dart';
@@ -93,15 +92,9 @@ class RestController extends Notifier<RestPeriod?> {
   Future<void> _ranOut() async {
     final running = state;
     if (running == null) return;
+    // The scheduled "Rest over" notification buzzes, app open or not, so
+    // there is one alert that feels the same in the hand and in a pocket.
     await _end(running, running.endsAt);
-    // In the app the buzz is enough; in the background the scheduled
-    // "Rest over" notification must stay.
-    // A frozen app can fire this late; don't buzz minutes after the fact.
-    final late = _now.difference(running.endsAt) > const Duration(seconds: 5);
-    if (_inForeground && !late) {
-      ref.read(hapticsProvider).restOver();
-      await ref.read(restAlertProvider).cancel();
-    }
   }
 
   Future<void> _end(RestPeriod period, DateTime endedAt) async {
@@ -125,10 +118,5 @@ class RestController extends Notifier<RestPeriod?> {
       state = saved.period;
       _timer = Timer(saved.period.remaining(_now), _ranOut);
     }
-  }
-
-  bool get _inForeground {
-    final s = SchedulerBinding.instance.lifecycleState;
-    return s == null || s == AppLifecycleState.resumed;
   }
 }

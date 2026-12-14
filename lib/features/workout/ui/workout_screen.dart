@@ -37,6 +37,21 @@ class WorkoutScreen extends ConsumerWidget {
               PopupMenuButton<void>(
                 itemBuilder: (_) => [
                   PopupMenuItem(
+                    onTap: () =>
+                        ref.read(collapsedExercisesProvider.notifier).setAll([
+                          for (final e in v.exercises) e.entry.id,
+                        ], collapsed: true),
+                    child: const Text('Collapse all'),
+                  ),
+                  PopupMenuItem(
+                    onTap: () =>
+                        ref.read(collapsedExercisesProvider.notifier).setAll([
+                          for (final e in v.exercises) e.entry.id,
+                        ], collapsed: false),
+                    child: const Text('Expand all'),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
                     onTap: () => _discard(context, ref),
                     child: const Text('Discard workout'),
                   ),
@@ -45,7 +60,12 @@ class WorkoutScreen extends ConsumerWidget {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               for (final e in v.exercises) ...[
                 _ExerciseCard(workoutId: workoutId, item: e),
@@ -227,92 +247,164 @@ class _ExerciseCard extends ConsumerWidget {
     final current = item.current;
     final last = [for (final s in item.lastSets) s.values];
 
+    final collapsed = ref
+        .watch(collapsedExercisesProvider)
+        .contains(item.entry.id);
+    final done = item.sets.where((s) => s.isDone).toList();
+    final allDone = item.sets.isNotEmpty && done.length == item.sets.length;
+    final doneWorking = [
+      for (final s in done)
+        if (s.kind == SetKind.working) s.values,
+    ];
+
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.exercise.name,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                PopupMenuButton<void>(
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ExerciseDetailScreen(
-                            exerciseId: item.exercise.id,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header: tap anywhere on it to collapse or expand the card.
+          InkWell(
+            onTap: () => ref
+                .read(collapsedExercisesProvider.notifier)
+                .toggle(item.entry.id),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppTheme.tapTarget),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                child: Row(
+                  children: [
+                    AnimatedRotation(
+                      turns: collapsed ? -0.25 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        Icons.expand_more,
+                        semanticLabel: collapsed ? 'Expand' : 'Collapse',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.exercise.name,
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
+                          if (collapsed)
+                            Text(
+                              [
+                                allDone
+                                    ? 'All ${item.sets.length} sets done'
+                                    : '${done.length} of ${item.sets.length} '
+                                          'sets done',
+                                if (doneWorking.isNotEmpty)
+                                  SetFormat.summary(item.type, doneWorking),
+                              ].join(' · '),
+                              style: TextStyle(color: muted),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (allDone)
+                      const Padding(
+                        padding: EdgeInsets.only(left: 8),
+                        child: Icon(
+                          Icons.check_circle,
+                          color: AppColors.success,
+                          size: 20,
                         ),
                       ),
-                      child: const Text('Form guide'),
-                    ),
-                    PopupMenuItem(
-                      onTap: () => _remove(context, repo),
-                      child: const Text('Remove exercise'),
+                    PopupMenuButton<void>(
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ExerciseDetailScreen(
+                                exerciseId: item.exercise.id,
+                              ),
+                            ),
+                          ),
+                          child: const Text('Form guide'),
+                        ),
+                        PopupMenuItem(
+                          onTap: () => _remove(context, repo),
+                          child: const Text('Remove exercise'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-            if (last.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 8, bottom: 4),
-                child: Text(
-                  'Last: ${SetFormat.summary(item.type, last)}',
-                  style: TextStyle(color: muted),
-                ),
               ),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, s) in item.sets.indexed)
-                    if (s.id == current?.id)
-                      _CurrentSet(
-                        workoutId: workoutId,
-                        item: item,
-                        set: s,
-                        label: labels[i],
-                        lastSame: _lastFor(s, labels[i], last),
-                      )
-                    else
-                      SetRow(
-                        label: labels[i],
-                        type: item.type,
-                        set: s,
-                        onTap: () => showSetSheet(
-                          context,
-                          workoutId: workoutId,
-                          setId: s.id,
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: collapsed
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (last.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8, bottom: 4),
+                            child: Text(
+                              'Last: ${SetFormat.summary(item.type, last)}',
+                              style: TextStyle(color: muted),
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (final (i, s) in item.sets.indexed)
+                                if (s.id == current?.id)
+                                  _CurrentSet(
+                                    workoutId: workoutId,
+                                    item: item,
+                                    set: s,
+                                    label: labels[i],
+                                    lastSame: _lastFor(s, labels[i], last),
+                                  )
+                                else
+                                  SetRow(
+                                    label: labels[i],
+                                    type: item.type,
+                                    set: s,
+                                    onTap: () => showSetSheet(
+                                      context,
+                                      workoutId: workoutId,
+                                      setId: s.id,
+                                    ),
+                                  ),
+                            ],
+                          ),
                         ),
-                      ),
-                ],
-              ),
-            ),
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: () => repo.addSet(item.entry.id, SetKind.working),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Set'),
-                ),
-                TextButton.icon(
-                  onPressed: () => repo.addSet(item.entry.id, SetKind.warmup),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Warm-up'),
-                ),
-              ],
-            ),
-          ],
-        ),
+                        Row(
+                          children: [
+                            TextButton.icon(
+                              onPressed: () =>
+                                  repo.addSet(item.entry.id, SetKind.working),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Set'),
+                            ),
+                            TextButton.icon(
+                              onPressed: () =>
+                                  repo.addSet(item.entry.id, SetKind.warmup),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Warm-up'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }

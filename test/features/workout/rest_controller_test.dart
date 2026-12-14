@@ -1,7 +1,6 @@
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/core/db/database_provider.dart';
@@ -164,32 +163,23 @@ void main() {
     expect(await restOf(reopened), 180);
   });
 
-  for (final (state, cancels) in [
-    (AppLifecycleState.resumed, 1),
-    (AppLifecycleState.paused, 0),
-  ]) {
-    test(
-      'running out (app ${state.name}) records the full length; '
-      '${cancels == 1 ? 'the alert is dismissed' : 'the alert stays'}',
-      () async {
-        TestWidgetsFlutterBinding.ensureInitialized()
-            .handleAppLifecycleStateChanged(state);
-        final c = container(clock: () => DateTime.now().toUtc());
-        final rest = c.read(restControllerProvider.notifier);
-        await rest.restored;
-        await rest.start(
-          setId: setId,
-          length: const Duration(milliseconds: 1500),
-          title: 'Resting',
-          body: 'Next',
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 2000));
-        expect(c.read(restControllerProvider), isNull);
-        expect(alert.cancels, cancels);
-        expect(await restOf(c), 2, reason: '1.5 s rounds to 2');
-      },
+  test('running out records the full length and leaves the "Rest over" '
+      'alert to buzz', () async {
+    final c = container(clock: () => DateTime.now().toUtc());
+    final rest = c.read(restControllerProvider.notifier);
+    await rest.restored;
+    await rest.start(
+      setId: setId,
+      length: const Duration(milliseconds: 1500),
+      title: 'Resting',
+      body: 'Next',
     );
-  }
+    await Future<void>.delayed(const Duration(milliseconds: 2000));
+    expect(c.read(restControllerProvider), isNull);
+    expect(alert.cancels, 0);
+    expect(await restOf(c), 2, reason: '1.5 s rounds to 2');
+  });
+
   test('cancel drops the rest without recording it', () async {
     final c = container();
     final rest = await started(c);
