@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +29,9 @@ class ExerciseThumb extends ConsumerWidget {
       color: colors.onSurfaceVariant,
     );
     final path = exercise.images.firstOrNull;
+    final file = path == null
+        ? null
+        : ref.watch(exercisePhotoFileProvider(path)).value;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
@@ -38,23 +39,16 @@ class ExerciseThumb extends ConsumerWidget {
         dimension: size,
         child: ColoredBox(
           color: AppColors.surfaceHigh,
-          child: path == null
+          child: file == null
               ? placeholder
-              : FutureBuilder<File?>(
-                  future: ref.watch(exercisePhotoCacheProvider).photo(path),
-                  builder: (context, snap) {
-                    final file = snap.data;
-                    if (file == null) return placeholder;
-                    return Image.file(
-                      file,
-                      fit: BoxFit.cover,
-                      // Decode at thumbnail size, not the full photo.
-                      cacheWidth:
-                          (size * MediaQuery.devicePixelRatioOf(context))
-                              .round(),
-                      errorBuilder: (_, _, _) => placeholder,
-                    );
-                  },
+              : Image.file(
+                  file,
+                  fit: BoxFit.cover,
+                  // Decode at thumbnail size, not the full photo.
+                  cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+                      .round(),
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => placeholder,
                 ),
         ),
       ),

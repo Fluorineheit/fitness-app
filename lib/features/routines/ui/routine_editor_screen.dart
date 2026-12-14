@@ -9,6 +9,7 @@ import '../../workout/domain/set_rules.dart';
 import '../../workout/ui/set_widgets.dart';
 import '../data/routine_repository.dart';
 import '../providers.dart';
+import 'reorderable_cards.dart';
 import 'routines_screen.dart';
 
 /// One routine: its exercises in order, each with sets and a rep range.
@@ -63,36 +64,19 @@ class RoutineEditorScreen extends ConsumerWidget {
                 ),
               ),
             )
-          : ReorderableListView.builder(
+          : ReorderableCards<RoutineItem>(
+              items: view.items,
+              idOf: (item) => item.entry.id,
+              onReorder: repo.reorderExercises,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              buildDefaultDragHandles: false,
-              itemCount: view.items.length,
-              onReorderItem: (from, to) {
-                final ids = [for (final i in view.items) i.entry.id];
-                final moved = ids.removeAt(from);
-                ids.insert(to, moved);
-                repo.reorderExercises(ids);
-              },
-              itemBuilder: (context, i) {
-                final item = view.items[i];
-                return Card(
-                  key: ValueKey(item.entry.id),
-                  child: ListTile(
-                    minTileHeight: 72,
-                    leading: ExerciseThumb(exercise: item.exercise),
-                    title: Text(item.exercise.name),
-                    subtitle: Text(item.summary),
-                    trailing: ReorderableDragStartListener(
-                      index: i,
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Icon(Icons.drag_handle),
-                      ),
-                    ),
-                    onTap: () => _showItemSheet(context, routineId, item),
-                  ),
-                );
-              },
+              tileBuilder: (context, item, i) => ListTile(
+                minTileHeight: 72,
+                contentPadding: const EdgeInsetsDirectional.only(start: 16),
+                leading: ExerciseThumb(exercise: item.exercise),
+                title: Text(item.exercise.name),
+                subtitle: Text(item.summary),
+                onTap: () => _showItemSheet(context, routineId, item),
+              ),
             ),
       bottomNavigationBar: SafeArea(
         child: Padding(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/routine_repository.dart';
 import '../providers.dart';
+import 'reorderable_cards.dart';
 import 'routine_editor_screen.dart';
 
 /// All routines in rotation order. Drag to change the order; tap to edit.
@@ -35,9 +36,13 @@ class RoutinesScreen extends ConsumerWidget {
             ),
           ),
         ),
-        AsyncData(:final value) => ReorderableListView.builder(
+        AsyncData(:final value) => ReorderableCards<RoutineSummary>(
+          items: value,
+          idOf: (r) => r.routine.id,
+          onReorder: ref.read(routineRepositoryProvider).reorder,
+          tileBuilder: (context, summary, i) =>
+              _routineTile(context, summary, i),
           padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + bottom),
-          buildDefaultDragHandles: false,
           header: Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Text(
@@ -45,18 +50,6 @@ class RoutinesScreen extends ConsumerWidget {
               'Drag ≡ to change it.',
               style: TextStyle(color: muted),
             ),
-          ),
-          itemCount: value.length,
-          onReorderItem: (from, to) {
-            final ids = [for (final r in value) r.routine.id];
-            final moved = ids.removeAt(from);
-            ids.insert(to, moved);
-            ref.read(routineRepositoryProvider).reorder(ids);
-          },
-          itemBuilder: (context, i) => _RoutineCard(
-            key: ValueKey(value[i].routine.id),
-            index: i,
-            summary: value[i],
           ),
         ),
         AsyncError(:final error) => Center(
@@ -68,36 +61,20 @@ class RoutinesScreen extends ConsumerWidget {
   }
 }
 
-class _RoutineCard extends StatelessWidget {
-  const _RoutineCard({super.key, required this.index, required this.summary});
-
-  final int index;
-  final RoutineSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final names = summary.exerciseNames;
-    return Card(
-      child: ListTile(
-        minTileHeight: 72,
-        leading: CircleAvatar(child: Text('${index + 1}')),
-        title: Text(summary.routine.name),
-        subtitle: Text(
-          names.isEmpty ? 'No exercises yet' : names.join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: ReorderableDragStartListener(
-          index: index,
-          child: const Padding(
-            padding: EdgeInsets.all(12),
-            child: Icon(Icons.drag_handle),
-          ),
-        ),
-        onTap: () => openRoutine(context, summary.routine.id),
-      ),
-    );
-  }
+ListTile _routineTile(BuildContext context, RoutineSummary summary, int index) {
+  final names = summary.exerciseNames;
+  return ListTile(
+    minTileHeight: 72,
+    contentPadding: const EdgeInsetsDirectional.only(start: 16),
+    leading: CircleAvatar(child: Text('${index + 1}')),
+    title: Text(summary.routine.name),
+    subtitle: Text(
+      names.isEmpty ? 'No exercises yet' : names.join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    onTap: () => openRoutine(context, summary.routine.id),
+  );
 }
 
 void openRoutine(BuildContext context, String id) => Navigator.of(context).push(

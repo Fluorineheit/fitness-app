@@ -3,8 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/platform/platform_providers.dart';
 import '../../../core/theme/app_theme.dart';
-// Used by the test-reminder button below once it moves to Settings → Debug.
-// import '../../routines/providers.dart';
 import '../domain/reminder_rules.dart';
 import '../providers.dart';
 
@@ -123,36 +121,6 @@ Future<void> showReminderSheet(
                   style: AppTheme.numbers.copyWith(fontSize: 20),
                 ),
               ),
-              // Send a test reminder: hidden for now; it moves to Settings → Debug
-              // later. AndroidTrainingReminders.showNow still backs it.
-              // const SizedBox(height: 8),
-              // TextButton.icon(
-              //   onPressed: () async {
-              //     final reminders = ref.read(trainingRemindersProvider);
-              //     final messenger = ScaffoldMessenger.of(context);
-              //     final next = ref
-              //         .read(rotationProvider)
-              //         .value
-              //         ?.next
-              //         .routine
-              //         .name;
-              //     await reminders.requestPermission();
-              //     final message = ReminderPlan.message(next);
-              //     await reminders.showNow(
-              //       title: message.title,
-              //       body: message.body,
-              //     );
-              //     messenger.showSnackBar(
-              //       const SnackBar(
-              //         content: Text(
-              //           'Test reminder sent: check your notifications',
-              //         ),
-              //       ),
-              //     );
-              //   },
-              //   icon: const Icon(Icons.notifications_outlined),
-              //   label: const Text('Send a test reminder'),
-              // ),
               if (settings.isOn) ...[
                 TextButton(
                   onPressed: () =>

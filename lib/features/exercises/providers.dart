@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -13,6 +15,13 @@ final exerciseRepositoryProvider = Provider(
 
 final exercisePhotoCacheProvider = Provider(
   (ref) => ExercisePhotoCache(http.Client()),
+);
+
+/// One exercise photo file, remembered once loaded: a thumbnail built anew
+/// (scrolling back, or the copy that follows your finger while reordering)
+/// shows it at once instead of flashing the placeholder for a frame.
+final exercisePhotoFileProvider = FutureProvider.family<File?, String>(
+  (ref, path) => ref.watch(exercisePhotoCacheProvider).photo(path),
 );
 
 class ExerciseFilterNotifier extends Notifier<ExerciseFilter> {

@@ -53,7 +53,15 @@ test/              unit tests for every domain/ service
 - The bundled exercise library is read-only seed data and never syncs.
 - Sync (M5): hand-written. On reconnect push unsynced rows, then pull rows changed since the
   last pull. Last write wins (single user).
-- JSON export / import (M2) as a manual backup.
+- JSON export / import (M2) as a manual backup, in Settings (gear on Home):
+  - Export writes `repforge-backup-YYYY-MM-DD.json` through the system save dialog (Files /
+    Drive). It holds every row of custom exercises, notes, routines, workouts and sets as
+    stored (soft-deleted ones included), plus the rotation pointer and reminder settings.
+    Device-only state (rest timer, seed version, one-time setup) stays out.
+  - Import merges by id and never deletes: missing rows are added, a row is replaced only
+    when the file's `updated_at` is newer, settings are added only if missing here. One
+    transaction: a file that does not fit changes nothing. Files from a newer schema are
+    refused with "update the app first". A confirmation shows the file's date and counts.
 
 ## Exercises and form
 
@@ -129,8 +137,9 @@ notifications on chosen training days.
 - Scheduled as one-off notifications for the next 28 days and rescheduled whenever the settings,
   the next routine or today's training change while the app runs, so the text stays current.
   Settings live in app_meta (device-local).
-- Planned: a Settings screen with a Debug section. "Send a test reminder" goes there (built and
-  checked on the phone in M2; its button is commented out in reminder_sheet.dart until then).
+- Settings → Debug has checks for the phone's alerts, each saying what it tests and what to
+  expect: "Test reminder" (shows the reminder now) and "Test rest alert" (a 10-second rest;
+  greyed out during a workout so it cannot replace a real rest timer).
 
 ## UI
 

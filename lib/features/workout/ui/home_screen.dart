@@ -6,6 +6,7 @@ import '../../reminders/ui/reminder_sheet.dart';
 import '../../routines/data/routine_repository.dart';
 import '../../routines/providers.dart';
 import '../../routines/ui/routines_screen.dart';
+import '../../settings/ui/settings_screen.dart';
 import '../providers.dart';
 import 'rest_screen.dart';
 import 'set_widgets.dart';
@@ -23,7 +24,18 @@ class HomeScreen extends ConsumerWidget {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Repforge')),
+      appBar: AppBar(
+        title: const Text('Repforge'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
+          ),
+        ],
+      ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
