@@ -77,6 +77,21 @@ class SetRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (set.restSeconds case final rest?)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Tooltip(
+                  message: 'Rest after this set',
+                  child: Text(
+                    'rest ${SetFormat.duration(Duration(seconds: rest))}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: muted,
+                      fontFeatures: _tabular,
+                    ),
+                  ),
+                ),
+              ),
             Icon(
               set.isDone ? Icons.check_circle : Icons.radio_button_unchecked,
               color: set.isDone ? AppColors.success : muted,
@@ -330,10 +345,10 @@ class ValueStepper extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: const TextStyle(
-                      fontSize: 28,
+                    style: AppTheme.numbers.copyWith(
+                      fontSize: 30,
                       fontWeight: FontWeight.w600,
-                      fontFeatures: _tabular,
+                      fontVariations: const [FontVariation.weight(600)],
                     ),
                   ),
                   Text(unit, style: TextStyle(fontSize: 12, color: muted)),

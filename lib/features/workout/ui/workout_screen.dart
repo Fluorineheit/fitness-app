@@ -9,7 +9,11 @@ import '../../exercises/ui/exercise_detail_screen.dart';
 import '../../exercises/ui/exercise_list_screen.dart';
 import '../data/workout_repository.dart';
 import '../domain/set_rules.dart';
+import '../../../core/platform/platform_providers.dart';
+import '../../../core/platform/platform_services.dart';
 import '../providers.dart';
+import '../rest_controller.dart';
+import 'rest_screen.dart';
 import 'set_widgets.dart';
 
 /// The workout in progress: a scrolling list of exercises. The first set not
@@ -25,62 +29,72 @@ class WorkoutScreen extends ConsumerWidget {
     final repo = ref.read(workoutRepositoryProvider);
 
     return switch (view) {
-      AsyncData(value: final v?) => Scaffold(
-        appBar: AppBar(
-          title: _Elapsed(startedAt: v.workout.startedAt),
-          actions: [
-            PopupMenuButton<void>(
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  onTap: () => _discard(context, repo),
-                  child: const Text('Discard workout'),
-                ),
-              ],
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            for (final e in v.exercises) ...[
-              _ExerciseCard(workoutId: workoutId, item: e),
-              const SizedBox(height: 12),
+      AsyncData(value: final v?) => _KeepAwake(
+        child: Scaffold(
+          appBar: AppBar(
+            title: _Elapsed(startedAt: v.workout.startedAt),
+            actions: [
+              PopupMenuButton<void>(
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    onTap: () => _discard(context, ref),
+                    child: const Text('Discard workout'),
+                  ),
+                ],
+              ),
             ],
-            if (v.exercises.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Text(
-                  'Add your first exercise',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              for (final e in v.exercises) ...[
+                _ExerciseCard(workoutId: workoutId, item: e),
+                const SizedBox(height: 12),
+              ],
+              if (v.exercises.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Text(
+                    'Add your first exercise',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(AppTheme.tapTarget),
+                ),
+                onPressed: () async {
+                  final picked = await pickExercise(
+                    context,
+                    exclude: {for (final e in v.exercises) e.exercise.id},
+                  );
+                  if (picked != null) {
+                    await repo.addExercise(workoutId, picked.id);
+                  }
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Add exercise'),
               ),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppTheme.tapTarget),
+            ],
+          ),
+          bottomNavigationBar: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  RestBar(workoutId: workoutId),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: () => _finish(context, ref, v),
+                    child: const Text('Finish workout'),
+                  ),
+                ],
               ),
-              onPressed: () async {
-                final picked = await pickExercise(
-                  context,
-                  exclude: {for (final e in v.exercises) e.exercise.id},
-                );
-                if (picked != null) {
-                  await repo.addExercise(workoutId, picked.id);
-                }
-              },
-              icon: const Icon(Icons.add),
-              label: const Text('Add exercise'),
-            ),
-          ],
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: FilledButton(
-              onPressed: () => _finish(context, repo, v),
-              child: const Text('Finish workout'),
             ),
           ),
         ),
@@ -99,10 +113,10 @@ class WorkoutScreen extends ConsumerWidget {
 
   Future<void> _finish(
     BuildContext context,
-    WorkoutRepository repo,
+    WidgetRef ref,
     WorkoutView v,
   ) async {
-    if (v.doneSets == 0) return _discard(context, repo, empty: true);
+    if (v.doneSets == 0) return _discard(context, ref, empty: true);
     if (v.openSets > 0) {
       final ok = await _confirm(
         context,
@@ -114,7 +128,9 @@ class WorkoutScreen extends ConsumerWidget {
       );
       if (!ok) return;
     }
-    await repo.finish(workoutId);
+    // A rest still running counts up to now.
+    await ref.read(restControllerProvider.notifier).skip();
+    await ref.read(workoutRepositoryProvider).finish(workoutId);
     if (!context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
@@ -125,7 +141,7 @@ class WorkoutScreen extends ConsumerWidget {
 
   Future<void> _discard(
     BuildContext context,
-    WorkoutRepository repo, {
+    WidgetRef ref, {
     bool empty = false,
   }) async {
     final ok = await _confirm(
@@ -137,9 +153,39 @@ class WorkoutScreen extends ConsumerWidget {
       action: 'Discard',
     );
     if (!ok) return;
-    await repo.discard(workoutId);
+    await ref.read(restControllerProvider.notifier).cancel();
+    await ref.read(workoutRepositoryProvider).discard(workoutId);
     if (context.mounted) Navigator.of(context).pop();
   }
+}
+
+/// Keeps the screen on while the workout screen is open.
+class _KeepAwake extends ConsumerStatefulWidget {
+  const _KeepAwake({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_KeepAwake> createState() => _KeepAwakeState();
+}
+
+class _KeepAwakeState extends ConsumerState<_KeepAwake> {
+  late final WakeLock _lock = ref.read(wakeLockProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _lock.enable();
+  }
+
+  @override
+  void dispose() {
+    _lock.disable();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 Future<bool> _confirm(
@@ -231,6 +277,7 @@ class _ExerciseCard extends ConsumerWidget {
                   for (final (i, s) in item.sets.indexed)
                     if (s.id == current?.id)
                       _CurrentSet(
+                        workoutId: workoutId,
                         item: item,
                         set: s,
                         label: labels[i],
@@ -296,12 +343,14 @@ class _ExerciseCard extends ConsumerWidget {
 /// the same set, and a large Done button.
 class _CurrentSet extends ConsumerWidget {
   const _CurrentSet({
+    required this.workoutId,
     required this.item,
     required this.set,
     required this.label,
     required this.lastSame,
   });
 
+  final String workoutId;
   final WorkoutExerciseView item;
   final WorkoutSet set;
   final String label;
@@ -350,7 +399,13 @@ class _CurrentSet extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: () => repo.completeSet(set.id),
+            onPressed: () => completeSetAndRest(
+              context,
+              ref,
+              workoutId: workoutId,
+              item: item,
+              set: set,
+            ),
             icon: const Icon(Icons.check),
             label: const Text('Done'),
           ),
@@ -390,7 +445,7 @@ class _ElapsedState extends State<_Elapsed> {
     final elapsed = DateTime.now().toUtc().difference(widget.startedAt);
     return Text(
       'Workout · ${SetFormat.duration(elapsed.isNegative ? Duration.zero : elapsed)}',
-      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      style: AppTheme.numbers,
     );
   }
 }

@@ -19,10 +19,17 @@ class WorkoutExerciseView {
     required this.exercise,
     required this.sets,
     required this.lastSets,
+    this.loadClassOverride,
   });
 
   final WorkoutExercise entry;
   final Exercise exercise;
+
+  /// Set on the exercise's form guide; null = the exercise default.
+  final LoadClass? loadClassOverride;
+
+  /// Heavy or light for the rest timer.
+  LoadClass get loadClass => loadClassOverride ?? exercise.loadClass;
   final List<WorkoutSet> sets;
   final List<WorkoutSet> lastSets;
 
@@ -48,6 +55,22 @@ class WorkoutView {
       exercises.fold(0, (n, e) => n + e.sets.where((s) => s.isDone).length);
   int get openSets =>
       exercises.fold(0, (n, e) => n + e.sets.where((s) => !s.isDone).length);
+
+  /// The set to do next: the next open set of [entryId]'s exercise, else
+  /// the first open set of any exercise in list order.
+  ({WorkoutExerciseView exercise, WorkoutSet set})? nextOpenSet(
+    String entryId,
+  ) {
+    final ordered = [
+      ...exercises.where((e) => e.entry.id == entryId),
+      ...exercises.where((e) => e.entry.id != entryId),
+    ];
+    for (final e in ordered) {
+      final open = e.current;
+      if (open != null) return (exercise: e, set: open);
+    }
+    return null;
+  }
 }
 
 class WorkoutSummary {
@@ -102,6 +125,12 @@ class WorkoutRepository {
                   _db.exercises,
                   _db.exercises.id.equalsExp(_db.workoutExercises.exerciseId),
                 ),
+                leftOuterJoin(
+                  _db.exerciseNotes,
+                  _db.exerciseNotes.exerciseId.equalsExp(
+                    _db.workoutExercises.exerciseId,
+                  ),
+                ),
               ])
               ..where(
                 _db.workoutExercises.workoutId.equals(id) &
@@ -126,6 +155,9 @@ class WorkoutRepository {
           WorkoutExerciseView(
             entry: r.readTable(_db.workoutExercises),
             exercise: r.readTable(_db.exercises),
+            loadClassOverride: r
+                .readTableOrNull(_db.exerciseNotes)
+                ?.loadClassOverride,
             sets: _ordered(
               sets.where(
                 (s) =>
@@ -438,6 +470,16 @@ class WorkoutRepository {
           ),
         );
   });
+
+  /// Saves the rest actually taken after a set (see `RestPeriod`).
+  Future<void> setRest(String setId, int seconds) =>
+      (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
+        WorkoutSetsCompanion(
+          restSeconds: Value(seconds),
+          updatedAt: Value(_now),
+          synced: const Value(false),
+        ),
+      );
 
   Future<void> uncompleteSet(String setId) =>
       (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(

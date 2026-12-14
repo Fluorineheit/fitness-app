@@ -6,7 +6,11 @@ import 'package:gym_tracker/core/theme/app_theme.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
 import 'package:gym_tracker/features/workout/data/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/set_rules.dart';
+import 'package:gym_tracker/core/platform/platform_providers.dart';
+import 'package:gym_tracker/features/workout/data/rest_store.dart';
+import 'package:gym_tracker/features/workout/domain/rest_rules.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
+import 'package:gym_tracker/features/workout/rest_controller.dart';
 import 'package:gym_tracker/features/workout/ui/workout_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -106,6 +110,7 @@ void main() {
           workoutProvider('w').overrideWith((ref) => Stream.value(view)),
           // Never queried here; taps would write to this empty database.
           workoutRepositoryProvider.overrideWithValue(WorkoutRepository(db)),
+          restStoreProvider.overrideWithValue(RestStore(db)),
         ],
         child: MaterialApp(
           theme: AppTheme.dark(),
@@ -131,4 +136,63 @@ void main() {
     // Stop the elapsed-time ticker before the test ends.
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('a running rest shows the rest bar and the rest screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final doneSet = view.exercises.first.sets[1];
+    final rest = RestPeriod.start(doneSet.id, t, const Duration(minutes: 3));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          workoutProvider('w').overrideWith((ref) => Stream.value(view)),
+          workoutRepositoryProvider.overrideWithValue(WorkoutRepository(db)),
+          restControllerProvider.overrideWith(() => _FixedRest(rest)),
+          clockProvider.overrideWithValue(
+            () => t.add(const Duration(minutes: 1)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const WorkoutScreen(workoutId: 'w'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Rest 2:00'), findsOneWidget);
+
+    await tester.tap(find.text('Rest 2:00'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('2:00'), findsOneWidget);
+    expect(find.text('of 3:00'), findsOneWidget);
+    expect(
+      find.text('Barbell Bench Press - Medium Grip · set 2 · 62.5 kg × 8'),
+      findsOneWidget,
+    );
+    expect(find.text('Skip rest'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+/// A rest that is already running, without timers or storage.
+class _FixedRest extends RestController {
+  _FixedRest(this.period);
+
+  final RestPeriod period;
+
+  @override
+  RestPeriod? build() {
+    restored = Future.value();
+    return period;
+  }
 }

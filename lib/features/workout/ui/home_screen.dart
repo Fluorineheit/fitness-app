@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/app_database.dart';
 import '../providers.dart';
+import 'rest_screen.dart';
 import 'set_widgets.dart';
 import 'workout_screen.dart';
 
@@ -73,6 +74,7 @@ class _StartCard extends ConsumerWidget {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () async {
+              await maybeAskRestSetup(context, ref);
               final id = await ref.read(workoutRepositoryProvider).start();
               if (context.mounted) _open(context, id);
             },

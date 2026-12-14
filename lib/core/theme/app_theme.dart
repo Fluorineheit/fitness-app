@@ -19,6 +19,16 @@ abstract final class AppTheme {
   static const double tapTarget = 56;
   static const double radius = 12;
 
+  /// Numbers: Oswald (bundled variable font) with tabular figures so digits
+  /// don't jump while they change. The weight is set on the font's `wght`
+  /// axis, which `fontWeight` alone does not reliably do.
+  static const numbers = TextStyle(
+    fontFamily: 'Oswald',
+    fontWeight: FontWeight.w500,
+    fontVariations: [FontVariation.weight(500)],
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
   static ThemeData dark() {
     final colorScheme =
         ColorScheme.fromSeed(

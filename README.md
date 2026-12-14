@@ -35,4 +35,9 @@ PC and phone must be on the same network.
 ## Licence
 
 [MIT](LICENSE)
+
+## Credits
+
+- Exercise data and photos: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense).
+- Number font: [Oswald](https://github.com/googlefonts/OswaldFont), SIL Open Font License 1.1 (`assets/fonts/OFL-Oswald.txt`).
 # fitness-app

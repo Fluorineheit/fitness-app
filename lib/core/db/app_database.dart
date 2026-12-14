@@ -107,7 +107,8 @@ class WorkoutSets extends Table with SyncColumns {
   IntColumn get seconds => integer().nullable()();
   DateTimeColumn get completedAt => dateTime().nullable()();
 
-  /// Actual rest taken before this set (rest timer, M1 slice 3).
+  /// Rest actually taken after this set: from its Done until Skip, or the
+  /// full timer if it ran out. Null if no rest timer ran.
   IntColumn get restSeconds => integer().nullable()();
 
   @override
