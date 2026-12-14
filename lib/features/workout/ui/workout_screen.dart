@@ -7,6 +7,7 @@ import '../../../core/db/app_database.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../exercises/ui/exercise_detail_screen.dart';
 import '../../exercises/ui/exercise_list_screen.dart';
+import '../../exercises/ui/exercise_thumb.dart';
 import '../data/workout_repository.dart';
 import '../domain/set_rules.dart';
 import '../../../core/platform/platform_providers.dart';
@@ -32,7 +33,10 @@ class WorkoutScreen extends ConsumerWidget {
       AsyncData(value: final v?) => _KeepAwake(
         child: Scaffold(
           appBar: AppBar(
-            title: _Elapsed(startedAt: v.workout.startedAt),
+            title: _Elapsed(
+              label: v.routineName ?? 'Workout',
+              startedAt: v.workout.startedAt,
+            ),
             actions: [
               PopupMenuButton<void>(
                 itemBuilder: (_) => [
@@ -282,6 +286,8 @@ class _ExerciseCard extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    ExerciseThumb(exercise: item.exercise, size: 40),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,6 +332,11 @@ class _ExerciseCard extends ConsumerWidget {
                           ),
                           child: const Text('Form guide'),
                         ),
+                        if (done.isEmpty)
+                          PopupMenuItem(
+                            onTap: () => _swap(context, ref, repo),
+                            child: const Text('Swap for this workout'),
+                          ),
                         PopupMenuItem(
                           onTap: () => _remove(context, repo),
                           child: const Text('Remove exercise'),
@@ -348,6 +359,14 @@ class _ExerciseCard extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (item.target case final target?)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8, bottom: 2),
+                            child: Text(
+                              'Target: ${target.format(item.type)} per set',
+                              style: TextStyle(color: muted),
+                            ),
+                          ),
                         if (last.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(right: 8, bottom: 4),
@@ -414,6 +433,24 @@ class _ExerciseCard extends ConsumerWidget {
     final n = int.tryParse(label);
     if (s.kind != SetKind.working || n == null || n > last.length) return null;
     return last[n - 1];
+  }
+
+  /// Another exercise in this place for this workout only; the routine
+  /// keeps the original.
+  Future<void> _swap(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutRepository repo,
+  ) async {
+    final view = ref.read(workoutProvider(workoutId)).value;
+    final picked = await pickExercise(
+      context,
+      exclude: {
+        for (final e in view?.exercises ?? const <WorkoutExerciseView>[])
+          e.exercise.id,
+      },
+    );
+    if (picked != null) await repo.swapExercise(item.entry.id, picked.id);
   }
 
   Future<void> _remove(BuildContext context, WorkoutRepository repo) async {
@@ -507,10 +544,11 @@ class _CurrentSet extends ConsumerWidget {
   }
 }
 
-/// "Workout · 12:34", updated every second.
+/// "Push A · 12:34" ("Workout · …" without a routine), updated every second.
 class _Elapsed extends StatefulWidget {
-  const _Elapsed({required this.startedAt});
+  const _Elapsed({required this.label, required this.startedAt});
 
+  final String label;
   final DateTime startedAt;
 
   @override
@@ -536,7 +574,8 @@ class _ElapsedState extends State<_Elapsed> {
   Widget build(BuildContext context) {
     final elapsed = DateTime.now().toUtc().difference(widget.startedAt);
     return Text(
-      'Workout · ${SetFormat.duration(elapsed.isNegative ? Duration.zero : elapsed)}',
+      '${widget.label} · '
+      '${SetFormat.duration(elapsed.isNegative ? Duration.zero : elapsed)}',
       style: AppTheme.numbers,
     );
   }

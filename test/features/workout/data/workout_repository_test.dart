@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
+import 'package:gym_tracker/features/routines/data/routine_repository.dart';
 import 'package:gym_tracker/features/workout/data/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/set_rules.dart';
 
@@ -170,5 +171,146 @@ void main() {
       seen.last!.exercises.single.sets.first.values,
       const SetValues(weightKg: 0, reps: 8),
     );
+  });
+
+  group('routines', () {
+    late RoutineRepository routines;
+    late String push;
+    late String pull;
+
+    setUp(() async {
+      routines = RoutineRepository(db, clock: () => now);
+      await db
+          .into(db.exercises)
+          .insert(
+            ExercisesCompanion.insert(
+              id: 'lsit',
+              source: ExerciseSource.dataset,
+              name: 'lsit',
+              trackingType: TrackingType.hold,
+              loadClass: LoadClass.light,
+              muscleGroup: MuscleGroup.other,
+              primaryMuscles: const [],
+              secondaryMuscles: const [],
+              instructions: const [],
+              images: const [],
+              updatedAt: now,
+            ),
+          );
+      push = await routines.create('Push A');
+      pull = await routines.create('Pull A');
+      for (final e in ['bench', 'lsit']) {
+        await routines.addExercise(push, e);
+      }
+      final bench = (await routines.loadRoutine(push))!.items.first.entry.id;
+      await routines.updateItem(
+        bench,
+        workingSets: 4,
+        warmupSets: 2,
+        range: const TargetRange(8, 12),
+      );
+    });
+
+    test('starting a routine fills the workout from it', () async {
+      final w = await repo.start(routineId: push);
+      final view = (await repo.loadWorkout(w))!;
+      expect(view.routineName, 'Push A');
+      expect(
+        [for (final e in view.exercises) e.exercise.id],
+        ['bench', 'lsit'],
+      );
+
+      final bench = view.exercises.first;
+      expect(bench.target, const TargetRange(8, 12));
+      expect(
+        [for (final s in bench.sets) s.kind],
+        [...List.filled(2, SetKind.warmup), ...List.filled(4, SetKind.working)],
+      );
+      expect(
+        bench.sets.where((s) => s.kind == SetKind.working).map((s) => s.values),
+        List.filled(4, const SetValues(weightKg: 20, reps: 8)),
+        reason: 'new exercise: reps at the bottom of the range',
+      );
+
+      final lsit = view.exercises.last;
+      expect(lsit.target, const TargetRange(20, 40));
+      expect(lsit.sets.map((s) => s.values.seconds), [20, 20, 20]);
+    });
+
+    test('last session beats the target for the prefill', () async {
+      final first = await repo.start();
+      await repo.addExercise(first, 'bench');
+      final done = (await only(first)).sets.first;
+      await repo.updateSet(done.id, const SetValues(weightKg: 60, reps: 11));
+      await repo.completeSet(done.id);
+      await repo.finish(first);
+
+      final w = await repo.start(routineId: push);
+      final bench = (await repo.loadWorkout(w))!.exercises.first;
+      expect(
+        bench.sets.where((s) => s.kind == SetKind.working).first.values,
+        const SetValues(weightKg: 60, reps: 11),
+      );
+      expect(bench.lastSets, hasLength(1));
+    });
+
+    test('finishing moves the rotation on; discarding does not', () async {
+      final a = await repo.start(routineId: push);
+      await repo.discard(a);
+      expect((await routines.loadRotation())!.next.routine.id, push);
+
+      final b = await repo.start(routineId: push);
+      final set = (await repo.loadWorkout(b))!.exercises.first.sets.first;
+      await repo.completeSet(set.id);
+      await repo.finish(b);
+      expect((await routines.loadRotation())!.next.routine.id, pull);
+      expect(
+        (await repo.loadHistory()).single.routineName,
+        'Push A',
+        reason: 'history shows the routine',
+      );
+    });
+
+    test('an empty workout leaves the rotation alone', () async {
+      final w = await repo.start();
+      await repo.addExercise(w, 'bench');
+      await repo.completeSet((await only(w)).sets.first.id);
+      await repo.finish(w);
+      expect((await routines.loadRotation())!.next.routine.id, push);
+    });
+
+    test('swap keeps the place, set counts and target', () async {
+      final w = await repo.start(routineId: push);
+      final bench = (await repo.loadWorkout(w))!.exercises.first;
+      await repo.swapExercise(bench.entry.id, 'pullup');
+
+      final view = (await repo.loadWorkout(w))!;
+      expect(
+        [for (final e in view.exercises) e.exercise.id],
+        ['pullup', 'lsit'],
+      );
+      final swapped = view.exercises.first;
+      expect(swapped.target, const TargetRange(8, 12));
+      expect(swapped.sets.where((s) => s.kind == SetKind.warmup), hasLength(2));
+      expect(
+        swapped.sets
+            .where((s) => s.kind == SetKind.working)
+            .map((s) => s.values),
+        List.filled(4, const SetValues(weightKg: 0, reps: 8)),
+      );
+      expect(
+        (await routines.loadRoutine(push))!.items.first.exercise.id,
+        'bench',
+        reason: 'the routine is unchanged',
+      );
+    });
+
+    test('a set added to a routine exercise copies the previous one', () async {
+      final w = await repo.start(routineId: push);
+      final lsit = (await repo.loadWorkout(w))!.exercises.last;
+      await repo.addSet(lsit.entry.id, SetKind.working);
+      final after = (await repo.loadWorkout(w))!.exercises.last;
+      expect(after.sets.map((s) => s.values.seconds), [20, 20, 20, 20]);
+    });
   });
 }

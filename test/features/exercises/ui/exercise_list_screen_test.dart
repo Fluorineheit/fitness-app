@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/app.dart';
@@ -93,4 +94,43 @@ void main() {
     await tester.tap(find.text('Ab crunch'));
     expect(picked, ['crunch']);
   });
+
+  for (final (name, behavior, moves) in [
+    ('with the app scroll behavior', const AppScrollBehavior(), true),
+    ("with Flutter's default (the bug)", null, false),
+  ]) {
+    testWidgets('a mouse drag moves the muscle-group chips $name', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(412, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            exerciseListProvider.overrideWith((ref) => Stream.value(library)),
+          ],
+          child: MaterialApp(
+            scrollBehavior: behavior,
+            home: const ExerciseListScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chips = find
+          .ancestor(
+            of: find.text('Calisthenics'),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.drag(
+        find.text('Calisthenics'),
+        const Offset(-200, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(chips).position.pixels > 0, moves);
+    });
+  }
 }

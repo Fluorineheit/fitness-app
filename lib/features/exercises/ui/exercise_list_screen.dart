@@ -6,6 +6,7 @@ import '../domain/exercise_classification.dart';
 import '../providers.dart';
 import 'custom_exercise_screen.dart';
 import 'exercise_detail_screen.dart';
+import 'exercise_thumb.dart';
 
 /// Opens the library in pick mode and returns the chosen exercise. The
 /// picker gets its own filter, so it starts clean and leaves the Exercises
@@ -188,7 +189,11 @@ class _ExerciseTile extends StatelessWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          minTileHeight: 56,
+          minTileHeight: 64,
+          leading: Opacity(
+            opacity: taken ? 0.4 : 1,
+            child: ExerciseThumb(exercise: exercise),
+          ),
           title: Text(exercise.name),
           enabled: !taken,
           subtitle: Text(

@@ -81,6 +81,59 @@ abstract final class LoadStep {
       };
 }
 
+/// A routine's target for each working set: [min]–[max] reps, or seconds for
+/// a hold. min == max is a fixed target ("5 reps"). The progression engine
+/// (M3) adds load once every set reaches [max].
+class TargetRange {
+  const TargetRange(this.min, this.max);
+
+  final int min;
+  final int max;
+
+  static const maxReps = 50;
+  static const maxHoldSeconds = 600;
+
+  /// Heavy lifts 6–10, light ones 10–15; holds 20–40 s.
+  static TargetRange defaults(TrackingType type, LoadClass loadClass) =>
+      switch (type) {
+        TrackingType.hold => const TargetRange(20, 40),
+        _ when loadClass == LoadClass.heavy => const TargetRange(6, 10),
+        _ => const TargetRange(10, 15),
+      };
+
+  /// Reps move by 1, holds by [LoadStep.holdSeconds].
+  static int step(TrackingType type) =>
+      type == TrackingType.hold ? LoadStep.holdSeconds : 1;
+
+  /// Moves [min] or [max] and keeps the range valid: within [SetLimits] and
+  /// the caps, and min ≤ max (moving one past the other drags it along).
+  TargetRange adjust(TrackingType type, {int minDelta = 0, int maxDelta = 0}) {
+    final hold = type == TrackingType.hold;
+    final floor = hold ? SetLimits.minHoldSeconds : SetLimits.minReps;
+    final cap = hold ? maxHoldSeconds : maxReps;
+    final lo = (min + minDelta).clamp(floor, cap);
+    final hi = (max + maxDelta).clamp(floor, cap);
+    if (minDelta != 0) return TargetRange(lo, math.max(lo, hi));
+    return TargetRange(math.min(lo, hi), hi);
+  }
+
+  /// "8–12 reps", "5 reps", "20–40 s".
+  String format(TrackingType type) {
+    final unit = type == TrackingType.hold ? 's' : 'reps';
+    return min == max ? '$min $unit' : '$min–$max $unit';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TargetRange && other.min == min && other.max == max;
+
+  @override
+  int get hashCode => Object.hash(min, max);
+
+  @override
+  String toString() => 'TargetRange($min–$max)';
+}
+
 /// What a new set starts with before the progression engine (M3) exists.
 abstract final class SetPrefill {
   /// Working sets created when an exercise is added: as many as last time,
@@ -89,7 +142,8 @@ abstract final class SetPrefill {
       lastSessionWorkingSets == 0 ? 3 : lastSessionWorkingSets;
 
   /// The previous set of the same kind in this session wins, then the set
-  /// at the same index last session (or its last set), then [defaults].
+  /// at the same index last session (or its last set), then [defaults] with
+  /// a working set's reps (or seconds) at the bottom of [target].
   /// Copied values are raised to [SetLimits] if an older set was below them.
   static SetValues forNewSet({
     required TrackingType type,
@@ -98,12 +152,18 @@ abstract final class SetPrefill {
     required List<SetValues> lastSession,
     SetValues? previousInSession,
     String? equipment,
+    TargetRange? target,
   }) {
+    final fresh = defaults(type, kind, equipment);
     final source =
         previousInSession ??
-        (lastSession.isEmpty
-            ? defaults(type, kind, equipment)
-            : lastSession[math.min(index, lastSession.length - 1)]);
+        (lastSession.isNotEmpty
+            ? lastSession[math.min(index, lastSession.length - 1)]
+            : target == null || kind == SetKind.warmup
+            ? fresh
+            : type == TrackingType.hold
+            ? SetValues(seconds: target.min)
+            : SetValues(weightKg: fresh.weightKg, reps: target.min));
     return source.adjust(type, minLoad: LoadStep.forEquipment(equipment));
   }
 

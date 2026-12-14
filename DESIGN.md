@@ -65,10 +65,21 @@ test/              unit tests for every domain/ service
 
 ## Workout flow
 
-- Start "Next: <routine>" from the rotation, or an empty workout.
+- Start "Next: <routine>" from the rotation. "Choose routine…" opens a sheet with every routine
+  (next one marked) and an empty workout; doing a routine out of order moves the rotation on
+  from that routine, so the same routine never comes twice in a row.
+- Exercise rows show a small thumbnail (first dataset photo, cached on first view; an icon for
+  the tracking type when there is no photo).
+- A routine lists exercises in order, each with working sets, a rep range per set (hold time for
+  holds; equal ends = fixed target) and optional warm-up sets. Defaults: 3 sets; heavy 6–10,
+  light 10–15, holds 20–40 s. The rotation order is set by dragging on the Routines screen.
 - Scrolling list of exercises; the current set has steppers pre-filled with the suggestion
   and a "Last: …" hint from the previous session.
-- Swap or add exercises for one session without changing the routine.
+- Swap (exercises with nothing done yet) or add exercises for one session without changing the
+  routine. A routine workout copies each exercise's target, so later routine edits don't rewrite
+  history. New sets start from last session's values, else at the bottom of the target range.
+- The rotation keeps a pointer to the next routine. Finishing a routine workout moves it past that
+  routine; Skip on Home moves it on without training; discarding or an empty workout leaves it.
 - Warm-up set type "W": excluded from progression, PRs, volume and the RPE estimate.
 - No supersets.
 - Screen stays on during a workout; a short tick on Done; at the end of rest the "Rest over" notification buzzes twice (400 ms, pause, 400 ms), app open or not.

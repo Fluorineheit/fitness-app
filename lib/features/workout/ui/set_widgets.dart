@@ -239,17 +239,30 @@ class SetValuesEditor extends StatelessWidget {
     required SetValues Function(double) apply,
     bool decimal = false,
   }) async {
-    final result = await showDialog<double>(
-      context: context,
-      builder: (_) =>
-          _NumberDialog(title: title, initial: initial, decimal: decimal),
+    final result = await askNumber(
+      context,
+      title: title,
+      initial: initial,
+      decimal: decimal,
     );
     if (result != null) onChanged(apply(result));
   }
 }
 
-/// Asks for one number (never negative). Owns its text controller so the
-/// controller lives until the dialog has finished closing.
+/// Asks for one number (never negative); null if cancelled or empty.
+Future<double?> askNumber(
+  BuildContext context, {
+  required String title,
+  required String initial,
+  bool decimal = false,
+}) => showDialog<double>(
+  context: context,
+  builder: (_) =>
+      _NumberDialog(title: title, initial: initial, decimal: decimal),
+);
+
+/// Owns its text controller so the controller lives until the dialog has
+/// finished closing.
 class _NumberDialog extends StatefulWidget {
   const _NumberDialog({
     required this.title,

@@ -60,7 +60,13 @@ class _HistoryTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         minTileHeight: AppTheme.tapTarget,
-        title: Text('${formatDay(started)} · ${formatClock(started)}'),
+        title: Text(
+          [
+            ?summary.routineName,
+            formatDay(started),
+            formatClock(started),
+          ].join(' · '),
+        ),
         subtitle: Text(
           '${formatLength(summary.duration)} · '
           '${summary.workingSets} ${summary.workingSets == 1 ? 'set' : 'sets'}'

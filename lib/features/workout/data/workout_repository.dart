@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../exercises/domain/exercise_classification.dart';
+import '../../routines/data/routine_repository.dart';
 import '../domain/set_rules.dart';
 
 extension WorkoutSetX on WorkoutSet {
@@ -36,6 +37,11 @@ class WorkoutExerciseView {
   TrackingType get type => exercise.trackingType;
   double get loadStep => LoadStep.forEquipment(exercise.equipment);
 
+  /// The routine's target per working set; null if added on the spot.
+  TargetRange? get target => entry.targetMin == null || entry.targetMax == null
+      ? null
+      : TargetRange(entry.targetMin!, entry.targetMax!);
+
   /// The set the inline editor works on: the first one not done yet.
   WorkoutSet? get current {
     for (final s in sets) {
@@ -46,10 +52,18 @@ class WorkoutExerciseView {
 }
 
 class WorkoutView {
-  const WorkoutView({required this.workout, required this.exercises});
+  const WorkoutView({
+    required this.workout,
+    required this.exercises,
+    this.routineName,
+  });
 
   final Workout workout;
   final List<WorkoutExerciseView> exercises;
+
+  /// The routine it was started from (even if since deleted); null for an
+  /// empty workout.
+  final String? routineName;
 
   int get doneSets =>
       exercises.fold(0, (n, e) => n + e.sets.where((s) => s.isDone).length);
@@ -78,9 +92,11 @@ class WorkoutSummary {
     required this.workout,
     required this.exerciseNames,
     required this.workingSets,
+    this.routineName,
   });
 
   final Workout workout;
+  final String? routineName;
   final List<String> exerciseNames;
   final int workingSets;
 
@@ -148,8 +164,15 @@ class WorkoutRepository {
             ))
             .get();
 
+    final routine = workout.routineId == null
+        ? null
+        : await (_db.select(
+            _db.routines,
+          )..where((r) => r.id.equals(workout.routineId!))).getSingleOrNull();
+
     return WorkoutView(
       workout: workout,
+      routineName: routine?.name,
       exercises: [
         for (final r in rows)
           WorkoutExerciseView(
@@ -226,10 +249,23 @@ class WorkoutRepository {
         r.read(_db.workoutExercises.workoutId)!: r.read(count)!,
     };
 
+    final routineNames = {
+      for (final r
+          in await (_db.select(_db.routines)..where(
+                (r) => r.id.isIn([
+                  for (final w in workouts)
+                    if (w.routineId != null) w.routineId!,
+                ]),
+              ))
+              .get())
+        r.id: r.name,
+    };
+
     return [
       for (final w in workouts)
         WorkoutSummary(
           workout: w,
+          routineName: routineNames[w.routineId],
           exerciseNames: names[w.id] ?? const [],
           workingSets: setsByWorkout[w.id] ?? 0,
         ),
@@ -238,9 +274,10 @@ class WorkoutRepository {
 
   // ---- workout lifecycle ---------------------------------------------------
 
-  /// Resumes the workout in progress if there is one, otherwise starts an
-  /// empty workout. Returns its id.
-  Future<String> start() => _db.transaction(() async {
+  /// Resumes the workout in progress if there is one. Otherwise starts a new
+  /// one: empty, or filled from [routineId] with its exercises in order,
+  /// their warm-up and working sets, and their targets. Returns its id.
+  Future<String> start({String? routineId}) => _db.transaction(() async {
     final active =
         await (_db.select(_db.workouts)
               ..where((w) => w.finishedAt.isNull() & w.deletedAt.isNull())
@@ -248,19 +285,43 @@ class WorkoutRepository {
             .getSingleOrNull();
     if (active != null) return active.id;
     final id = _uuid.v4();
+    final startedAt = _now;
     await _db
         .into(_db.workouts)
         .insert(
-          WorkoutsCompanion.insert(id: id, startedAt: _now, updatedAt: _now),
+          WorkoutsCompanion.insert(
+            id: id,
+            startedAt: startedAt,
+            routineId: Value(routineId),
+            updatedAt: startedAt,
+          ),
         );
+    if (routineId == null) return id;
+
+    final routine = await RoutineRepository(_db).loadRoutine(routineId);
+    for (final (i, item) in (routine?.items ?? const <RoutineItem>[]).indexed) {
+      await _addEntry(
+        workoutId: id,
+        startedAt: startedAt,
+        exercise: item.exercise,
+        position: i,
+        workingSets: item.entry.workingSets,
+        warmupSets: item.entry.warmupSets,
+        target: item.range,
+      );
+    }
     return id;
   });
 
   /// Drops sets that were never done and exercises left without any, then
-  /// marks the workout finished.
+  /// marks the workout finished. A routine workout moves the rotation on.
   Future<void> finish(String workoutId) => _db.transaction(() async {
     final view = await loadWorkout(workoutId);
     if (view == null) return;
+    final routineId = view.workout.routineId;
+    if (routineId != null) {
+      await RoutineRepository(_db, clock: _clock).advancePast(routineId);
+    }
     for (final e in view.exercises) {
       final open = [
         for (final s in e.sets)
@@ -329,13 +390,6 @@ class WorkoutRepository {
         final exercise = await (_db.select(
           _db.exercises,
         )..where((e) => e.id.equals(exerciseId))).getSingle();
-        final last = [
-          for (final s in await _lastSession(
-            exerciseId,
-            before: workout.startedAt,
-          ))
-            s.values,
-        ];
 
         final maxPosition = _db.workoutExercises.position.max();
         final top =
@@ -345,32 +399,49 @@ class WorkoutRepository {
                 .map((r) => r.read(maxPosition))
                 .getSingle();
 
-        final entryId = _uuid.v4();
-        await _db
-            .into(_db.workoutExercises)
-            .insert(
-              WorkoutExercisesCompanion.insert(
-                id: entryId,
-                workoutId: workoutId,
-                exerciseId: exerciseId,
-                position: (top ?? -1) + 1,
-                updatedAt: _now,
-              ),
-            );
-        for (var i = 0; i < SetPrefill.initialWorkingSets(last.length); i++) {
-          await _insertSet(
-            entryId,
-            SetKind.working,
-            i,
-            SetPrefill.forNewSet(
-              type: exercise.trackingType,
-              kind: SetKind.working,
-              index: i,
-              lastSession: last,
-              equipment: exercise.equipment,
-            ),
-          );
-        }
+        await _addEntry(
+          workoutId: workoutId,
+          startedAt: workout.startedAt,
+          exercise: exercise,
+          position: (top ?? -1) + 1,
+        );
+      });
+
+  /// Replaces an exercise for this session only, in the same place, with
+  /// the same number of sets and the same target. Meant for exercises with
+  /// nothing done yet; the routine itself is not changed.
+  Future<void> swapExercise(String entryId, String exerciseId) =>
+      _db.transaction(() async {
+        final row = await (_db.select(_db.workoutExercises).join([
+          innerJoin(
+            _db.workouts,
+            _db.workouts.id.equalsExp(_db.workoutExercises.workoutId),
+          ),
+        ])..where(_db.workoutExercises.id.equals(entryId))).getSingle();
+        final old = row.readTable(_db.workoutExercises);
+        final sets =
+            await (_db.select(_db.workoutSets)..where(
+                  (s) =>
+                      s.workoutExerciseId.equals(entryId) &
+                      s.deletedAt.isNull(),
+                ))
+                .get();
+        final exercise = await (_db.select(
+          _db.exercises,
+        )..where((e) => e.id.equals(exerciseId))).getSingle();
+
+        await _softDeleteEntry(entryId);
+        await _addEntry(
+          workoutId: old.workoutId,
+          startedAt: row.readTable(_db.workouts).startedAt,
+          exercise: exercise,
+          position: old.position,
+          workingSets: sets.where((s) => s.kind == SetKind.working).length,
+          warmupSets: sets.where((s) => s.kind == SetKind.warmup).length,
+          target: old.targetMin == null || old.targetMax == null
+              ? null
+              : TargetRange(old.targetMin!, old.targetMax!),
+        );
       });
 
   Future<void> removeExercise(String entryId) =>
@@ -393,6 +464,7 @@ class WorkoutRepository {
           ),
         ])..where(_db.workoutExercises.id.equals(entryId))).getSingle();
         final exercise = row.readTable(_db.exercises);
+        final entry = row.readTable(_db.workoutExercises);
 
         final existing = await (_db.select(
           _db.workoutSets,
@@ -425,6 +497,9 @@ class WorkoutRepository {
             lastSession: last,
             previousInSession: sameKind.lastOrNull?.values,
             equipment: exercise.equipment,
+            target: entry.targetMin == null || entry.targetMax == null
+                ? null
+                : TargetRange(entry.targetMin!, entry.targetMax!),
           ),
         );
       });
@@ -563,6 +638,67 @@ class WorkoutRepository {
             ? a.kind.index.compareTo(b.kind.index)
             : a.position.compareTo(b.position),
       );
+
+  /// Adds [exercise] at [position] with its sets: [warmupSets] warm-ups, then
+  /// [workingSets] working sets (default: as many as last time, or 3),
+  /// pre-filled by [SetPrefill.forNewSet].
+  Future<void> _addEntry({
+    required String workoutId,
+    required DateTime startedAt,
+    required Exercise exercise,
+    required int position,
+    int? workingSets,
+    int warmupSets = 0,
+    TargetRange? target,
+  }) async {
+    final last = [
+      for (final s in await _lastSession(exercise.id, before: startedAt))
+        s.values,
+    ];
+    final entryId = _uuid.v4();
+    await _db
+        .into(_db.workoutExercises)
+        .insert(
+          WorkoutExercisesCompanion.insert(
+            id: entryId,
+            workoutId: workoutId,
+            exerciseId: exercise.id,
+            position: position,
+            targetMin: Value(target?.min),
+            targetMax: Value(target?.max),
+            updatedAt: _now,
+          ),
+        );
+    var setPosition = 0;
+    SetValues? previous;
+    for (var i = 0; i < warmupSets; i++) {
+      previous = SetPrefill.forNewSet(
+        type: exercise.trackingType,
+        kind: SetKind.warmup,
+        index: i,
+        lastSession: const [],
+        previousInSession: previous,
+        equipment: exercise.equipment,
+      );
+      await _insertSet(entryId, SetKind.warmup, setPosition++, previous);
+    }
+    final working = workingSets ?? SetPrefill.initialWorkingSets(last.length);
+    for (var i = 0; i < working; i++) {
+      await _insertSet(
+        entryId,
+        SetKind.working,
+        setPosition++,
+        SetPrefill.forNewSet(
+          type: exercise.trackingType,
+          kind: SetKind.working,
+          index: i,
+          lastSession: last,
+          equipment: exercise.equipment,
+          target: target,
+        ),
+      );
+    }
+  }
 
   Future<void> _insertSet(
     String entryId,

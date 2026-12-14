@@ -75,6 +75,10 @@ class Workouts extends Table with SyncColumns {
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get finishedAt => dateTime().nullable()();
 
+  /// The routine it was started from; null for an empty workout. Finishing
+  /// it moves the rotation on.
+  TextColumn get routineId => text().nullable().references(Routines, #id)();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -85,6 +89,12 @@ class WorkoutExercises extends Table with SyncColumns {
   TextColumn get workoutId => text().references(Workouts, #id)();
   TextColumn get exerciseId => text().references(Exercises, #id)();
   IntColumn get position => integer()();
+
+  /// The routine's target per working set when the workout started (reps,
+  /// or seconds for a hold); null for exercises added on the spot. Copied so
+  /// later routine edits don't rewrite history.
+  IntColumn get targetMin => integer().nullable()();
+  IntColumn get targetMax => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -115,6 +125,33 @@ class WorkoutSets extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
+/// A planned workout. Routines are done in [position] order, then the
+/// rotation starts over (DESIGN.md › Scheduling).
+class Routines extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  IntColumn get position => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// An exercise in a routine with its target: [workingSets] sets of
+/// [targetMin]–[targetMax] reps (seconds for a hold), plus optional warm-ups.
+class RoutineExercises extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get routineId => text().references(Routines, #id)();
+  TextColumn get exerciseId => text().references(Exercises, #id)();
+  IntColumn get position => integer()();
+  IntColumn get workingSets => integer()();
+  IntColumn get warmupSets => integer().withDefault(const Constant(0))();
+  IntColumn get targetMin => integer()();
+  IntColumn get targetMax => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Small key/value store for app bookkeeping, e.g. the seed version.
 class AppMeta extends Table {
   TextColumn get key => text()();
@@ -131,6 +168,8 @@ class AppMeta extends Table {
     Workouts,
     WorkoutExercises,
     WorkoutSets,
+    Routines,
+    RoutineExercises,
     AppMeta,
   ],
 )
@@ -149,7 +188,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -159,6 +198,16 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(workouts);
         await m.createTable(workoutExercises);
         await m.createTable(workoutSets);
+      }
+      if (from < 3) {
+        await m.createTable(routines);
+        await m.createTable(routineExercises);
+      }
+      // Tables created above already have these columns.
+      if (from >= 2 && from < 4) {
+        await m.addColumn(workouts, workouts.routineId);
+        await m.addColumn(workoutExercises, workoutExercises.targetMin);
+        await m.addColumn(workoutExercises, workoutExercises.targetMax);
       }
     },
     beforeOpen: (details) => customStatement('PRAGMA foreign_keys = ON'),

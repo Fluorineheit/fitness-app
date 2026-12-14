@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gym_tracker/app.dart';
+import 'package:gym_tracker/features/routines/providers.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
 
 void main() {
@@ -13,6 +14,8 @@ void main() {
         overrides: [
           activeWorkoutProvider.overrideWith((ref) => Stream.value(null)),
           historyProvider.overrideWith((ref) => Stream.value(const [])),
+          routinesProvider.overrideWith((ref) => Stream.value(const [])),
+          rotationProvider.overrideWith((ref) => Stream.value(null)),
         ],
         child: const RepforgeApp(),
       ),
@@ -23,6 +26,10 @@ void main() {
       expect(find.text(label), findsWidgets);
     }
     expect(find.text('Start empty workout'), findsOneWidget);
+    expect(
+      find.text('Plan your workouts and the order you do them in'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
