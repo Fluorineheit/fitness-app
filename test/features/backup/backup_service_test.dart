@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/features/backup/data/backup_service.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
+import 'package:gym_tracker/features/readiness/data/bodyweight_repository.dart';
+import 'package:gym_tracker/features/readiness/domain/readiness.dart';
 import 'package:gym_tracker/features/routines/data/routine_repository.dart';
 import 'package:gym_tracker/features/workout/data/workout_repository.dart';
 import 'package:gym_tracker/features/workout/domain/set_rules.dart';
@@ -55,6 +57,7 @@ void main() {
       ('workouts', ''),
       ('workout_exercises', ''),
       ('workout_sets', ''),
+      ('bodyweights', ''),
     ]) {
       out[table] = [
         for (final r
@@ -105,6 +108,16 @@ void main() {
     await workouts.completeSet(first.id);
     await workouts.setRest(first.id, 175);
     await workouts.setRir(first.id, 2);
+    await workouts.setWorkoutNote(w, 'Slept badly');
+    await workouts.setReadiness(
+      w,
+      const Readiness(sleepHours: 5.5, sleepQuality: 2, energy: 3),
+    );
+    await BodyweightRepository(source, clock: () => t).log(72.4);
+    await workouts.setExerciseNote(
+      view.exercises.first.entry.id,
+      'Shoulder ok',
+    );
     await workouts.deleteSet(view.exercises.first.sets.last.id);
     await workouts.finish(w);
     await source

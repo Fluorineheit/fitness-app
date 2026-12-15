@@ -5,10 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/note_editor.dart';
+import '../../analytics/providers.dart';
 import '../../exercises/ui/exercise_detail_screen.dart';
 import '../../exercises/ui/exercise_list_screen.dart';
 import '../../exercises/ui/exercise_thumb.dart';
 import '../data/workout_repository.dart';
+import '../../readiness/ui/check_in.dart';
 import '../../routines/providers.dart';
 import '../domain/progression.dart';
 import '../domain/set_rules.dart';
@@ -56,6 +59,14 @@ class WorkoutScreen extends ConsumerWidget {
                         ], collapsed: false),
                     child: const Text('Expand all'),
                   ),
+                  PopupMenuItem(
+                    onTap: () => _editWorkoutNote(context, ref, v),
+                    child: Text(
+                      v.workout.note == null
+                          ? 'Add workout note'
+                          : 'Edit workout note',
+                    ),
+                  ),
                   const PopupMenuDivider(),
                   PopupMenuItem(
                     onTap: () => _discard(context, ref),
@@ -73,6 +84,19 @@ class WorkoutScreen extends ConsumerWidget {
               24 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
+              CheckInCard(workout: v.workout, doneSets: v.doneSets),
+              if (v.workout.note case final note?) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    child: NoteLine(
+                      text: note,
+                      onTap: () => _editWorkoutNote(context, ref, v),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               for (final e in v.exercises) ...[
                 _ExerciseCard(workoutId: workoutId, item: e),
                 const SizedBox(height: 12),
@@ -135,6 +159,21 @@ class WorkoutScreen extends ConsumerWidget {
       ),
       _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
     };
+  }
+
+  Future<void> _editWorkoutNote(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutView v,
+  ) async {
+    final repo = ref.read(workoutRepositoryProvider);
+    final text = await showNoteEditor(
+      context,
+      title: 'Workout note',
+      initial: v.workout.note ?? '',
+      hint: 'How it went: sleep, energy, anything that hurt',
+    );
+    if (text != null) await repo.setWorkoutNote(workoutId, text);
   }
 
   Future<void> _finish(
@@ -250,6 +289,7 @@ class _ExerciseCard extends ConsumerWidget {
     final repo = ref.read(workoutRepositoryProvider);
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final labels = setLabels(item.sets);
+    final prs = ref.watch(prsProvider);
     final current = item.current;
     final last = [for (final s in item.lastSets) s.values];
 
@@ -334,6 +374,12 @@ class _ExerciseCard extends ConsumerWidget {
                           ),
                           child: const Text('Form guide'),
                         ),
+                        PopupMenuItem(
+                          onTap: () => editExerciseNote(context, repo, item),
+                          child: Text(
+                            item.entry.note == null ? 'Add note' : 'Edit note',
+                          ),
+                        ),
                         if (done.isEmpty)
                           PopupMenuItem(
                             onTap: () => _swap(context, ref, repo),
@@ -394,6 +440,24 @@ class _ExerciseCard extends ConsumerWidget {
                               style: TextStyle(color: muted),
                             ),
                           ),
+                        if (item.lastNote case final note?)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: NoteLine(
+                              text: note,
+                              label: 'Last time',
+                              muted: true,
+                            ),
+                          ),
+                        if (item.entry.note case final note?)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: NoteLine(
+                              text: note,
+                              onTap: () =>
+                                  editExerciseNote(context, repo, item),
+                            ),
+                          ),
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: Column(
@@ -413,6 +477,7 @@ class _ExerciseCard extends ConsumerWidget {
                                     label: labels[i],
                                     type: item.type,
                                     set: s,
+                                    prs: prs[s.id] ?? const {},
                                     onTap: () => showSetSheet(
                                       context,
                                       workoutId: workoutId,
@@ -691,4 +756,19 @@ class _SuggestionLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Edits the note on [item] in its workout (also used from History).
+Future<void> editExerciseNote(
+  BuildContext context,
+  WorkoutRepository repo,
+  WorkoutExerciseView item,
+) async {
+  final text = await showNoteEditor(
+    context,
+    title: 'Note on ${item.exercise.name}',
+    initial: item.entry.note ?? '',
+    hint: 'Shown next time, e.g. "left shoulder pinched at the bottom"',
+  );
+  if (text != null) await repo.setExerciseNote(item.entry.id, text);
 }

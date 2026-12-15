@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/note_editor.dart';
 import '../../workout/domain/set_rules.dart';
 import '../../workout/ui/set_widgets.dart';
 import '../domain/exercise_classification.dart';
@@ -215,10 +216,10 @@ class _NoteCard extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(AppTheme.radius),
       onTap: () async {
-        final edited = await showModalBottomSheet<String>(
-          context: context,
-          isScrollControlled: true,
-          builder: (_) => _NoteEditor(title: title, initial: text),
+        final edited = await showNoteEditor(
+          context,
+          title: title,
+          initial: text,
         );
         if (edited != null) await onSave(edited);
       },
@@ -236,61 +237,6 @@ class _NoteCard extends StatelessWidget {
                 : null,
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _NoteEditor extends StatefulWidget {
-  const _NoteEditor({required this.title, required this.initial});
-
-  final String title;
-  final String initial;
-
-  @override
-  State<_NoteEditor> createState() => _NoteEditorState();
-}
-
-class _NoteEditorState extends State<_NoteEditor> {
-  late final _controller = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 8,
-            decoration: const InputDecoration(
-              hintText: 'One point per line',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(_controller.text),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
   }

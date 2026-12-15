@@ -43,6 +43,10 @@ class Exercises extends Table with SyncColumns {
   TextColumn get equipment => text().nullable()();
   TextColumn get mechanic => text().nullable()();
   TextColumn get level => text().nullable()();
+
+  /// The dataset's category ("strength", "stretching", "cardio"…); null for
+  /// calisthenics and custom exercises.
+  TextColumn get category => text().nullable()();
   TextColumn get instructions => text().map(const StringListConverter())();
 
   /// Paths relative to the dataset's `exercises/` folder; fetched on demand.
@@ -83,6 +87,15 @@ class Workouts extends Table with SyncColumns {
   /// it moves the rotation on.
   TextColumn get routineId => text().nullable().references(Routines, #id)();
 
+  /// How the session went, in your words; null = none.
+  TextColumn get note => text().nullable()();
+
+  /// Readiness check-in (DESIGN.md › Journal and analytics); all null when
+  /// skipped. Quality and energy are 1–5.
+  RealColumn get sleepHours => real().nullable()();
+  IntColumn get sleepQuality => integer().nullable()();
+  IntColumn get energy => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -99,6 +112,9 @@ class WorkoutExercises extends Table with SyncColumns {
   /// later routine edits don't rewrite history.
   IntColumn get targetMin => integer().nullable()();
   IntColumn get targetMax => integer().nullable()();
+
+  /// A note on this exercise in this session (shown next time); null = none.
+  TextColumn get note => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -160,6 +176,16 @@ class RoutineExercises extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
+/// One bodyweight reading per day ([day] is the local date, "2026-12-15").
+class Bodyweights extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get day => text()();
+  RealColumn get kg => real()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Small key/value store for app bookkeeping, e.g. the seed version.
 class AppMeta extends Table {
   TextColumn get key => text()();
@@ -178,6 +204,7 @@ class AppMeta extends Table {
     WorkoutSets,
     Routines,
     RoutineExercises,
+    Bodyweights,
     AppMeta,
   ],
 )
@@ -196,7 +223,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -223,6 +250,18 @@ class AppDatabase extends _$AppDatabase {
       if (from < 5) {
         await m.addColumn(exerciseNotes, exerciseNotes.incrementKg);
       }
+      if (from >= 2 && from < 6) {
+        await m.addColumn(workouts, workouts.note);
+        await m.addColumn(workoutExercises, workoutExercises.note);
+      }
+      if (from >= 2 && from < 7) {
+        await m.addColumn(workouts, workouts.sleepHours);
+        await m.addColumn(workouts, workouts.sleepQuality);
+        await m.addColumn(workouts, workouts.energy);
+      }
+      if (from < 7) await m.createTable(bodyweights);
+      // Filled by the seeder (its version goes up with this column).
+      if (from < 8) await m.addColumn(exercises, exercises.category);
     },
     beforeOpen: (details) => customStatement('PRAGMA foreign_keys = ON'),
   );

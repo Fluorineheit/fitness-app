@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../analytics/domain/records.dart';
 import '../../exercises/domain/exercise_classification.dart';
 import '../data/workout_repository.dart';
 import '../domain/set_rules.dart';
@@ -47,12 +48,16 @@ class SetRow extends StatelessWidget {
     required this.label,
     required this.type,
     required this.set,
+    this.prs = const {},
     this.onTap,
   });
 
   final String label;
   final TrackingType type;
   final WorkoutSet set;
+
+  /// Records this set beat; not empty shows the PR badge.
+  final Set<PrKind> prs;
   final VoidCallback? onTap;
 
   @override
@@ -68,25 +73,31 @@ class SetRow extends StatelessWidget {
             SetBadge(label: label),
             const SizedBox(width: 12),
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  text: SetFormat.one(type, set.values),
-                  children: [
-                    if (set.rir case final rir?)
-                      TextSpan(
-                        text:
-                            ' · RIR ${rir >= RirPrompt.most ? '${RirPrompt.most}+' : rir}',
-                        style: TextStyle(fontSize: 13, color: muted),
-                      ),
-                  ],
-                ),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontFeatures: _tabular,
-                  color: set.isDone ? null : muted,
+              // Shrinks rather than wraps next to a badge and the rest time.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text.rich(
+                  TextSpan(
+                    text: SetFormat.one(type, set.values),
+                    children: [
+                      if (set.rir case final rir?)
+                        TextSpan(
+                          text:
+                              ' · RIR ${rir >= RirPrompt.most ? '${RirPrompt.most}+' : rir}',
+                          style: TextStyle(fontSize: 13, color: muted),
+                        ),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontFeatures: _tabular,
+                    color: set.isDone ? null : muted,
+                  ),
                 ),
               ),
             ),
+            if (prs.isNotEmpty) PrBadge(kinds: prs),
             if (set.restSeconds case final rest?)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -113,6 +124,36 @@ class SetRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A green "PR"; hold it to see which records were beaten.
+class PrBadge extends StatelessWidget {
+  const PrBadge({super.key, required this.kinds});
+
+  final Set<PrKind> kinds;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Tooltip(
+      message: 'PR: ${kinds.map((k) => k.label).join(', ')}',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.success.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Text(
+          'PR',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.success,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class SetBadge extends StatelessWidget {
@@ -470,4 +511,65 @@ Future<void> showSetSheet(
 /// Choices for "reps in reserve": 0 … [most]+.
 abstract final class RirPrompt {
   static const most = 5;
+}
+
+/// A note under a workout or an exercise: an icon and the text. Tap to edit
+/// when [onTap] is given; [muted] for last session's note.
+class NoteLine extends StatelessWidget {
+  const NoteLine({
+    super.key,
+    required this.text,
+    this.label,
+    this.onTap,
+    this.muted = false,
+  });
+
+  final String text;
+
+  /// Shown before the text, e.g. "Last time".
+  final String? label;
+  final VoidCallback? onTap;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final grey = Theme.of(context).colorScheme.onSurfaceVariant;
+    final color = muted ? grey : AppColors.textPrimary;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                muted ? Icons.history : Icons.sticky_note_2_outlined,
+                size: 18,
+                color: muted ? grey : AppColors.accent,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (label != null)
+                      TextSpan(
+                        text: '$label: ',
+                        style: TextStyle(color: grey),
+                      ),
+                    TextSpan(text: text),
+                  ],
+                ),
+                style: TextStyle(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

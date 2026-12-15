@@ -176,6 +176,35 @@ void main() {
     );
   });
 
+  test('notes: trimmed, blank clears; last time\'s shows next time', () async {
+    final w = await repo.start();
+    await repo.addExercise(w, 'bench');
+    var e = await only(w);
+    await repo.setWorkoutNote(w, '  Slept 5 h  ');
+    await repo.setExerciseNote(e.entry.id, 'Left shoulder pinched\n');
+    var view = (await repo.loadWorkout(w))!;
+    expect(view.workout.note, 'Slept 5 h');
+    expect(view.exercises.single.entry.note, 'Left shoulder pinched');
+
+    await repo.setWorkoutNote(w, '   ');
+    expect((await repo.loadWorkout(w))!.workout.note, isNull);
+
+    await repo.completeSet(e.sets.first.id);
+    await repo.finish(w);
+    final next = await repo.start();
+    await repo.addExercise(next, 'bench');
+    e = await only(next);
+    expect(e.lastNote, 'Left shoulder pinched');
+    expect(e.entry.note, isNull, reason: 'a new session starts without one');
+    expect(
+      (await repo.loadHistory()).single.workout.note,
+      isNull,
+      reason: 'cleared above',
+    );
+    view = (await repo.loadWorkout(next))!;
+    expect(view.workout.note, isNull);
+  });
+
   test('setRir saves and clears reps in reserve', () async {
     final w = await repo.start();
     await repo.addExercise(w, 'bench');

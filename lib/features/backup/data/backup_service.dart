@@ -65,6 +65,7 @@ class BackupService {
     (table: _db.workouts, key: 'id', where: null),
     (table: _db.workoutExercises, key: 'id', where: null),
     (table: _db.workoutSets, key: 'id', where: null),
+    (table: _db.bodyweights, key: 'id', where: null),
   ];
 
   /// The whole backup as pretty-printed JSON.

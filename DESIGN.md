@@ -144,11 +144,44 @@ test/              unit tests for every domain/ service
 ## Journal and analytics
 
 - Readiness check-in before a workout (optional): sleep hours + optional quality (1–5), energy (1–5).
-  Soreness and pain go into free-text notes.
+  Soreness and pain go into free-text notes. Stored on the workout. A card at the top of a new
+  workout asks "How are you today?" (Check in / Skip) until the first set is done; sleep starts
+  from the last check-in. Filled in, it is one line, editable there and in History.
+- Bodyweight: one reading per day (logging a day again replaces it), from a card on Home with
+  the change since the reading before; tap one to change or delete it.
 - Notes per session and per exercise. Bodyweight log.
+  - A workout note (⋮ → Add workout note; shown at the top of the workout and in History) and a
+    note on each exercise in a workout (its ⋮ → Add note). An exercise's note from the last
+    session shows next time as "Last time: …". Both stay editable in History. Blank clears.
 - e1RM trend (Epley, only from sets of ≤ 12 reps) · PR list · PR badges · training streak ·
   hard sets per muscle group per week · consistency heatmap and session duration ·
   sleep and energy vs e1RM · bodyweight trend. No tonnage.
+- How it counts (`analytics/domain/`), from done working sets only, the open workout included:
+  - PR kinds: heaviest (or least assistance), most reps at a load used before (heavier loads
+    count too, so a deload is no PR), best e1RM, longest hold. An exercise's first workout is
+    only the baseline. Within a workout a record belongs to the set that still holds it at the
+    end, so working up in weight marks the top set only; a PR from an earlier workout stays. It
+    shows as a green "PR" on the set's row and a count in History.
+  - e1RM for trends and PRs uses the reps done; RIR answers are left out, so a guess cannot
+    make a PR (the RPE 8 cap does use them).
+  - Streak: weeks in a row (Monday–Sunday) with a workout. The current week counts once
+    trained and does not break the streak before it ends.
+  - Hard sets: one per done working set, for the exercise's main muscle group; stretching and
+    cardio (the dataset's category) are left out.
+- Progress tab, top to bottom: streak, consistency, hard sets this week against last week,
+  strength, latest PRs (with a Records list of every exercise's best set and e1RM), workout
+  length, sleep and energy, bodyweight. Cards without enough data say what is missing.
+- Charts (fl_chart): one orange (`AppColors.chart`, a step deeper than the accent) because
+  each shows one thing; touch a point, column or day to read it.
+  - Consistency: 16 weeks as a calendar, one ramp by done sets (1–9, 10–19, 20+). Stretches
+    count here, since the day was trained.
+  - Strength: best e1RM per day as a line, for the exercise done most or one you pick.
+  - Workout length: the last 12 as columns. Over 4 hours means left open: not counted, and
+    the card says so.
+  - Sleep and energy: two scatter plots, never two scales on one chart. Lifts have different
+    maxes and all grow, so each workout is its e1RMs against the average of the 3 workouts
+    before, in percent. Shown from 5 workouts on, with group averages as text.
+  - Bodyweight: the Home log as a line.
 
 ## Scheduling
 

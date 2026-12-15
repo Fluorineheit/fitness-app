@@ -3,11 +3,20 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../exercises/domain/exercise_classification.dart';
+import '../../readiness/domain/readiness.dart';
 import '../../routines/data/routine_repository.dart';
 import '../../settings/data/load_step_store.dart';
 import '../domain/progression.dart';
 import '../domain/rest_rules.dart';
 import '../domain/set_rules.dart';
+
+extension WorkoutReadinessX on Workout {
+  Readiness get readiness => Readiness(
+    sleepHours: sleepHours,
+    sleepQuality: sleepQuality,
+    energy: energy,
+  );
+}
 
 extension WorkoutSetX on WorkoutSet {
   SetValues get values =>
@@ -29,7 +38,11 @@ class WorkoutExerciseView {
     this.defaultStep,
     this.suggestion = Suggestion.none,
     this.nextVariation,
+    this.lastNote,
   });
+
+  /// Your note on this exercise from the last session that had it.
+  final String? lastNote;
 
   final Suggestion suggestion;
 
@@ -228,6 +241,7 @@ class WorkoutRepository {
             lastSets: plans[r.readTable(_db.workoutExercises).id]!.lastSets,
             suggestion: plans[r.readTable(_db.workoutExercises).id]!.suggestion,
             nextVariation: plans[r.readTable(_db.workoutExercises).id]!.next,
+            lastNote: plans[r.readTable(_db.workoutExercises).id]!.lastNote,
           ),
       ],
     );
@@ -490,6 +504,61 @@ class WorkoutRepository {
         );
       });
 
+  /// Saves the readiness check-in on a workout.
+  Future<void> setReadiness(String workoutId, Readiness r) =>
+      (_db.update(_db.workouts)..where((w) => w.id.equals(workoutId))).write(
+        WorkoutsCompanion(
+          sleepHours: Value(r.sleepHours),
+          sleepQuality: Value(r.sleepQuality),
+          energy: Value(r.energy),
+          updatedAt: Value(_now),
+          synced: const Value(false),
+        ),
+      );
+
+  /// The latest check-in on another workout, to start the next one from.
+  Future<Readiness?> lastReadiness({String? except}) async {
+    final w =
+        await (_db.select(_db.workouts)
+              ..where(
+                (w) =>
+                    w.sleepHours.isNotNull() &
+                    w.deletedAt.isNull() &
+                    (except == null
+                        ? const Constant(true)
+                        : w.id.equals(except).not()),
+              )
+              ..orderBy([(w) => OrderingTerm.desc(w.startedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    return w?.readiness;
+  }
+
+  /// Saves the workout's note; blank clears it.
+  Future<void> setWorkoutNote(String workoutId, String note) =>
+      (_db.update(_db.workouts)..where((w) => w.id.equals(workoutId))).write(
+        WorkoutsCompanion(
+          note: Value(_blankToNull(note)),
+          updatedAt: Value(_now),
+          synced: const Value(false),
+        ),
+      );
+
+  /// Saves the note on an exercise in a workout; blank clears it.
+  Future<void> setExerciseNote(String entryId, String note) =>
+      (_db.update(
+        _db.workoutExercises,
+      )..where((e) => e.id.equals(entryId))).write(
+        WorkoutExercisesCompanion(
+          note: Value(_blankToNull(note)),
+          updatedAt: Value(_now),
+          synced: const Value(false),
+        ),
+      );
+
+  static String? _blankToNull(String text) =>
+      text.trim().isEmpty ? null : text.trim();
+
   Future<void> removeExercise(String entryId) =>
       _db.transaction(() => _softDeleteEntry(entryId));
 
@@ -698,7 +767,14 @@ class WorkoutRepository {
 
   /// Last session's sets and the progression suggestion for [exercise] in
   /// a workout that started at [before] (DESIGN.md › Progression engine).
-  Future<({List<WorkoutSet> lastSets, Suggestion suggestion, Exercise? next})>
+  Future<
+    ({
+      List<WorkoutSet> lastSets,
+      String? lastNote,
+      Suggestion suggestion,
+      Exercise? next,
+    })
+  >
   _plan(
     Exercise exercise,
     ExerciseNote? notes, {
@@ -708,8 +784,14 @@ class WorkoutRepository {
   }) async {
     final history = await _history(exercise.id, before: before);
     final lastSets = history.firstOrNull?.sets ?? const <WorkoutSet>[];
+    final lastNote = history.firstOrNull?.entry.note;
     if (target == null || history.isEmpty) {
-      return (lastSets: lastSets, suggestion: Suggestion.none, next: null);
+      return (
+        lastSets: lastSets,
+        lastNote: lastNote,
+        suggestion: Suggestion.none,
+        next: null,
+      );
     }
     final next = exercise.chain == null || exercise.chainStep == null
         ? null
@@ -750,6 +832,7 @@ class WorkoutRepository {
     );
     return (
       lastSets: lastSets,
+      lastNote: lastNote,
       suggestion: suggestion,
       next: suggestion.kind == SuggestionKind.nextVariation ? next : null,
     );

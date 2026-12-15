@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/app_database.dart';
+import '../../readiness/ui/bodyweight_screen.dart';
 import '../../reminders/ui/reminder_sheet.dart';
 import '../../routines/data/routine_repository.dart';
 import '../../routines/providers.dart';
@@ -75,6 +76,8 @@ class HomeScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           const ReminderTile(),
+          const SizedBox(height: 12),
+          const BodyweightTile(),
         ],
       ),
     );

@@ -6,6 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
 
+/// Columns added after each schema version, newest last.
+const _addedIn = {
+  5: [('workout_sets', 'rir'), ('exercise_notes', 'increment_kg')],
+  6: [('workouts', 'note'), ('workout_exercises', 'note')],
+  7: [
+    ('workouts', 'sleep_hours'),
+    ('workouts', 'sleep_quality'),
+    ('workouts', 'energy'),
+  ],
+  8: [('exercises', 'category')],
+};
+
 void main() {
   late Directory dir;
 
@@ -18,11 +30,11 @@ void main() {
       r.read<String>('name'),
   };
 
-  test('v4 → v5 adds RIR and the weight step and keeps the data', () async {
-    final file = File('${dir.path}/repforge.sqlite');
-
-    // Build a v4 database: today's schema without the v5 columns.
-    var db = AppDatabase(NativeDatabase(file));
+  /// A database file at schema [version] (today's schema without the
+  /// columns added since), holding one exercise with notes.
+  Future<File> databaseAt(int version) async {
+    final file = File('${dir.path}/repforge_v$version.sqlite');
+    final db = AppDatabase(NativeDatabase(file));
     final now = DateTime.utc(2026, 12, 14);
     await db
         .into(db.exercises)
@@ -50,22 +62,33 @@ void main() {
             updatedAt: now,
           ),
         );
-    await db.customStatement('ALTER TABLE workout_sets DROP COLUMN rir');
-    await db.customStatement(
-      'ALTER TABLE exercise_notes DROP COLUMN increment_kg',
-    );
-    await db.customStatement('PRAGMA user_version = 4');
-    expect(await columns(db, 'workout_sets'), isNot(contains('rir')));
+    for (final MapEntry(key: added, value: dropped) in _addedIn.entries) {
+      if (added <= version) continue;
+      for (final (table, column) in dropped) {
+        await db.customStatement('ALTER TABLE $table DROP COLUMN $column');
+      }
+    }
+    if (version < 7) await db.customStatement('DROP TABLE bodyweights');
+    await db.customStatement('PRAGMA user_version = $version');
     await db.close();
+    return file;
+  }
 
-    db = AppDatabase(NativeDatabase(file));
-    addTearDown(db.close);
-    expect(await columns(db, 'workout_sets'), contains('rir'));
-    expect(await columns(db, 'exercise_notes'), contains('increment_kg'));
-    final note = await db.select(db.exerciseNotes).getSingle();
-    expect(note.myCues, 'Elbows in');
-    expect(note.incrementKg, isNull);
-    final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 5);
-  });
+  for (final from in [4, 5, 6, 7]) {
+    test('v$from → v8 adds the newer columns and keeps the data', () async {
+      final file = await databaseAt(from);
+      final db = AppDatabase(NativeDatabase(file));
+      addTearDown(db.close);
+
+      for (final (table, column) in _addedIn.values.expand((c) => c)) {
+        expect(await columns(db, table), contains(column), reason: table);
+      }
+      final note = await db.select(db.exerciseNotes).getSingle();
+      expect(note.myCues, 'Elbows in');
+      expect(note.incrementKg, isNull);
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(await columns(db, 'bodyweights'), contains('kg'));
+      expect(version.read<int>('user_version'), 8);
+    });
+  }
 }

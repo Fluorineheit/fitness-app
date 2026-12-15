@@ -12,6 +12,11 @@ abstract final class AppColors {
   static const success = Color(0xFF4ADE80);
   static const warning = Color(0xFFF5B942);
   static const danger = Color(0xFFF87171);
+
+  /// Chart marks: the accent a step deeper, and its ramp for the heatmap
+  /// (few → many). Checked against [surface] for contrast and even steps.
+  static const chart = Color(0xFFEE6F14);
+  static const heat = [Color(0xFF7A3F14), Color(0xFFB4571A), chart];
 }
 
 abstract final class AppTheme {

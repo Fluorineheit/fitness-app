@@ -14,7 +14,8 @@ import '../domain/exercise_classification.dart';
 class ExerciseSeeder {
   ExerciseSeeder(this._db, this._bundle);
 
-  static const seedVersion = 1;
+  /// 2: exercise categories.
+  static const seedVersion = 2;
   static const _metaKey = 'exercise_seed_version';
 
   final AppDatabase _db;
@@ -68,6 +69,7 @@ class ExerciseSeeder {
       equipment: Value(raw['equipment'] as String?),
       mechanic: Value(raw['mechanic'] as String?),
       level: Value(raw['level'] as String?),
+      category: Value(raw['category'] as String?),
       instructions: _strings(raw['instructions']),
       images: _strings(raw['images']),
       updatedAt: now,

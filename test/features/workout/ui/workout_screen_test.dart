@@ -17,6 +17,7 @@ import 'package:gym_tracker/features/workout/data/rest_store.dart';
 import 'package:gym_tracker/features/workout/domain/rest_rules.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
 import 'package:gym_tracker/features/workout/rest_controller.dart';
+import 'package:gym_tracker/features/history/ui/history_screen.dart';
 import 'package:gym_tracker/features/workout/ui/rest_screen.dart';
 import 'package:gym_tracker/features/workout/ui/set_widgets.dart';
 import 'package:gym_tracker/features/workout/ui/workout_screen.dart';
@@ -536,6 +537,109 @@ void main() {
       );
     });
   });
+
+  group('notes', () {
+    WorkoutView noted(String? exerciseNote) {
+      final e = item('Bench', TrackingType.weightReps, [
+        (w, const SetValues(weightKg: 60, reps: 8), true),
+      ]);
+      return WorkoutView(
+        workout: Workout(
+          id: 'w',
+          startedAt: t,
+          finishedAt: t.add(const Duration(minutes: 50)),
+          note: 'Slept 5 h',
+          updatedAt: t,
+          synced: false,
+        ),
+        exercises: [
+          WorkoutExerciseView(
+            entry: e.entry.copyWith(note: Value(exerciseNote)),
+            exercise: e.exercise,
+            sets: e.sets,
+            lastSets: const [],
+            lastNote: 'Left shoulder pinched',
+          ),
+        ],
+      );
+    }
+
+    Future<_RecordingWorkouts> open(
+      WidgetTester tester,
+      Widget home, {
+      String? exerciseNote = 'Grip felt weak',
+    }) async {
+      tester.view.physicalSize = const Size(412, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final workouts = _RecordingWorkouts(db);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            workoutProvider('w')
+                .overrideWith((ref) => Stream.value(noted(exerciseNote))),
+            workoutRepositoryProvider.overrideWithValue(workouts),
+            restStoreProvider.overrideWithValue(RestStore(db)),
+          ],
+          child: MaterialApp(theme: AppTheme.dark(), home: home),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      return workouts;
+    }
+
+    testWidgets('the workout shows its notes; tap one to edit', (tester) async {
+      final workouts = await open(tester, const WorkoutScreen(workoutId: 'w'));
+      expect(find.text('Slept 5 h', findRichText: true), findsOneWidget);
+      expect(
+        find.text('Last time: Left shoulder pinched', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Grip felt weak', findRichText: true), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Grip felt weak', findRichText: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Note on Bench'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Grip fine with chalk');
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(workouts.notes, [('Bench', 'Grip fine with chalk')]);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('History shows the notes of a finished workout', (
+      tester,
+    ) async {
+      await open(tester, const WorkoutDetailScreen(workoutId: 'w'));
+      expect(find.text('Slept 5 h', findRichText: true), findsOneWidget);
+      expect(find.text('Grip felt weak', findRichText: true), findsOneWidget);
+      expect(find.byTooltip('Add note on Bench'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('History can add a note the exercise did not have', (
+      tester,
+    ) async {
+      final workouts = await open(
+        tester,
+        const WorkoutDetailScreen(workoutId: 'w'),
+        exerciseNote: null,
+      );
+      await tester.tap(find.byTooltip('Add note on Bench'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Felt easy');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(workouts.notes, [('Bench', 'Felt easy')]);
+    });
+  });
 }
 
 /// Completes sets in memory and publishes the next view, like the database
@@ -590,6 +694,11 @@ class _RecordingWorkouts extends WorkoutRepository {
 
   final swapped = <(String, String)>[];
   final rirs = <(String, int?)>[];
+  final notes = <(String, String)>[];
+
+  @override
+  Future<void> setExerciseNote(String entryId, String note) async =>
+      notes.add((entryId, note));
 
   @override
   Future<void> setRir(String setId, int? rir) async => rirs.add((setId, rir));

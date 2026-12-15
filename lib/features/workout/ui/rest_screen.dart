@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/platform/platform_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/ui/choice_row.dart';
 import '../../exercises/domain/exercise_classification.dart';
 import '../data/workout_repository.dart';
 import '../domain/rest_rules.dart';
@@ -342,54 +343,19 @@ class _RirCardState extends ConsumerState<_RirCard> {
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: Row(
-                children: [
-                  for (var n = 0; n <= RirPrompt.most; n++) ...[
-                    if (n > 0) const SizedBox(width: 6),
-                    Expanded(
-                      child: _RirChoice(
-                        label: n == RirPrompt.most ? '$n+' : '$n',
-                        selected: widget.rir == n,
-                        onPressed: () => repo.setRir(widget.setId, n),
-                      ),
-                    ),
-                  ],
+              child: ChoiceRow(
+                labels: [
+                  for (var n = 0; n < RirPrompt.most; n++) '$n',
+                  '${RirPrompt.most}+',
                 ],
+                selected: widget.rir,
+                onSelected: (n) => repo.setRir(widget.setId, n),
               ),
             ),
           ],
         ),
       ),
     );
-  }
-}
-
-class _RirChoice extends StatelessWidget {
-  const _RirChoice({
-    required this.label,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, AppTheme.tapTarget)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radius),
-        ),
-      ),
-    );
-    final text = Text(label, style: AppTheme.numbers.copyWith(fontSize: 20));
-    return selected
-        ? FilledButton(onPressed: onPressed, style: style, child: text)
-        : OutlinedButton(onPressed: onPressed, style: style, child: text);
   }
 }
 
