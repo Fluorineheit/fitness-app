@@ -315,6 +315,35 @@ class RoutineRepository {
         ),
       );
 
+  /// Puts [toExerciseId] in place of [fromExerciseId] in a routine, keeping
+  /// its place, set counts and target (moving up a calisthenics variation).
+  /// Does nothing if the routine already has [toExerciseId].
+  Future<void> replaceExercise(
+    String routineId,
+    String fromExerciseId,
+    String toExerciseId,
+  ) => _db.transaction(() async {
+    final items =
+        await (_db.select(_db.routineExercises)..where(
+              (e) => e.routineId.equals(routineId) & e.deletedAt.isNull(),
+            ))
+            .get();
+    if (items.any((e) => e.exerciseId == toExerciseId)) return;
+    await (_db.update(_db.routineExercises)..where(
+          (e) =>
+              e.routineId.equals(routineId) &
+              e.exerciseId.equals(fromExerciseId) &
+              e.deletedAt.isNull(),
+        ))
+        .write(
+          RoutineExercisesCompanion(
+            exerciseId: Value(toExerciseId),
+            updatedAt: Value(_now),
+            synced: const Value(false),
+          ),
+        );
+  });
+
   Future<void> removeExercise(String itemId) => (_db.update(
     _db.routineExercises,
   )..where((e) => e.id.equals(itemId))).write(_deletedItem());

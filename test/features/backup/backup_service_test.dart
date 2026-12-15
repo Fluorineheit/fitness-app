@@ -82,6 +82,7 @@ void main() {
         .insert(
           ExerciseNotesCompanion.insert(
             exerciseId: 'bench',
+            incrementKg: const Value(2.0),
             myCues: const Value('Elbows 45°'),
             updatedAt: t,
           ),
@@ -103,6 +104,7 @@ void main() {
     );
     await workouts.completeSet(first.id);
     await workouts.setRest(first.id, 175);
+    await workouts.setRir(first.id, 2);
     await workouts.deleteSet(view.exercises.first.sets.last.id);
     await workouts.finish(w);
     await source
@@ -111,6 +113,9 @@ void main() {
     await source
         .into(source.appMeta)
         .insert(AppMetaData(key: 'rest_period', value: 'device only'));
+    await source
+        .into(source.appMeta)
+        .insert(AppMetaData(key: 'load_steps', value: '{"barbell":5}'));
   });
 
   tearDown(() async {
@@ -131,6 +136,7 @@ void main() {
     };
     expect(meta['reminders'], '{"days":[1]}');
     expect(meta['rotation_next'], isNotNull);
+    expect(meta['load_steps'], '{"barbell":5}');
     expect(meta.containsKey('rest_period'), isFalse, reason: 'device only');
 
     // The restored data works through the app's own reads.
@@ -140,6 +146,29 @@ void main() {
       (await RoutineRepository(target).loadRotation())!.next.routine.name,
       'Pull A',
     );
+  });
+
+  test('a backup from before RIR and weight steps still imports', () async {
+    final file = jsonDecode(
+      await BackupService(source).exportJson(),
+    ) as Map<String, Object?>;
+    final tables = file['tables'] as Map<String, Object?>;
+    for (final (table, column) in [
+      ('workout_sets', 'rir'),
+      ('exercise_notes', 'increment_kg'),
+    ]) {
+      for (final row in tables[table] as List) {
+        (row as Map<String, Object?>).remove(column);
+      }
+    }
+    file['schemaVersion'] = 4;
+
+    final result = await BackupService(target).import(jsonEncode(file));
+    expect(result.added, greaterThan(10));
+    final sets = await target.select(target.workoutSets).get();
+    expect(sets.map((s) => s.rir), everyElement(isNull));
+    final note = await target.select(target.exerciseNotes).getSingle();
+    expect(note.incrementKg, isNull);
   });
 
   test('importing the same file again changes nothing', () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -12,7 +13,10 @@ import 'package:gym_tracker/core/platform/platform_services.dart';
 import 'package:gym_tracker/features/backup/providers.dart';
 import 'package:gym_tracker/features/routines/data/routine_repository.dart';
 import 'package:gym_tracker/features/routines/providers.dart';
+import 'package:gym_tracker/features/settings/data/load_step_store.dart';
+import 'package:gym_tracker/features/settings/providers.dart';
 import 'package:gym_tracker/features/settings/ui/settings_screen.dart';
+import 'package:gym_tracker/features/workout/domain/set_rules.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -43,6 +47,26 @@ class _FakeService extends BackupService {
   Future<ImportResult> import(String json) async {
     imported = json;
     return const ImportResult(added: 40, updated: 2);
+  }
+}
+
+/// Weight steps kept in memory.
+class _FakeSteps extends LoadStepStore {
+  _FakeSteps(super.db);
+
+  LoadSteps steps = const LoadSteps();
+  final _changes = StreamController<LoadSteps>.broadcast();
+
+  @override
+  Stream<LoadSteps> watch() async* {
+    yield steps;
+    yield* _changes.stream;
+  }
+
+  @override
+  Future<void> save(LoadSteps steps) async {
+    this.steps = steps;
+    _changes.add(steps);
   }
 }
 
@@ -104,6 +128,7 @@ void main() {
   late _FakeFiles files;
   late _FakeReminders reminders;
   late _FakeRestAlert restAlert;
+  late _FakeSteps steps;
   final now = DateTime(2026, 12, 14, 9);
 
   setUp(() {
@@ -112,6 +137,7 @@ void main() {
     files = _FakeFiles();
     reminders = _FakeReminders();
     restAlert = _FakeRestAlert();
+    steps = _FakeSteps(db);
   });
   tearDown(() => db.close());
 
@@ -132,6 +158,7 @@ void main() {
         overrides: [
           backupServiceProvider.overrideWithValue(service),
           backupFilesProvider.overrideWithValue(files),
+          loadStepStoreProvider.overrideWithValue(steps),
           trainingRemindersProvider.overrideWithValue(reminders),
           restAlertProvider.overrideWithValue(restAlert),
           clockProvider.overrideWithValue(() => now),
@@ -157,18 +184,59 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> tapButton(WidgetTester tester, String label) async {
+  /// Scrolls [label] into view, building it first if the list has not yet.
+  Future<void> reveal(WidgetTester tester, String label) async {
+    if (find.text(label).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text(label),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+    }
     await tester.ensureVisible(find.text(label));
+  }
+
+  Future<void> tapButton(WidgetTester tester, String label) async {
+    await reveal(tester, label);
     await tester.pumpAndSettle();
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
   }
 
+  testWidgets('weight steps: pick one per kind of equipment', (tester) async {
+    await pump(tester);
+    Finder trailing(String group) => find.descendant(
+      of: find.widgetWithText(ListTile, group),
+      matching: find.textContaining(' kg'),
+    );
+    expect(tester.widget<Text>(trailing('Barbell')).data, '2.5 kg');
+    expect(tester.widget<Text>(trailing('Machine')).data, '5 kg');
+
+    await tapButton(tester, 'Barbell');
+    expect(find.text('2.5 kg (default)'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SimpleDialog),
+        matching: find.text('5 kg'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(steps.steps.of(EquipmentGroup.barbell), 5);
+    expect(tester.widget<Text>(trailing('Barbell')).data, '5 kg');
+
+    // Back to the default: nothing custom is kept.
+    await tapButton(tester, 'Barbell');
+    await tester.tap(find.text('2.5 kg (default)'));
+    await tester.pumpAndSettle();
+    expect(steps.steps.custom, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('debug checks open to say what they test and expect', (
     tester,
   ) async {
     await pump(tester);
-    await tester.ensureVisible(find.text('Start 10-second rest'));
+    await reveal(tester, 'Start 10-second rest');
     await tester.pumpAndSettle();
     expect(find.text('Debug'), findsOneWidget);
     // Collapsed: title and button only.
@@ -177,7 +245,7 @@ void main() {
     expect(find.textContaining('Training reminders" channel'), findsNothing);
 
     for (final title in ['Test reminder', 'Test rest alert']) {
-      await tester.ensureVisible(find.text(title));
+      await reveal(tester, title);
       await tester.pumpAndSettle();
       await tester.tap(find.text(title));
       await tester.pumpAndSettle();
@@ -220,7 +288,7 @@ void main() {
 
   testWidgets('export saves the file under a dated name', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Export backup'));
+    await tapButton(tester, 'Export backup');
     await tester.pumpAndSettle();
 
     expect(files.savedName, 'repforge-backup-2026-12-14.json');
@@ -234,7 +302,7 @@ void main() {
   testWidgets('import shows what is in the file, then merges', (tester) async {
     files.toPick = 'the file';
     await pump(tester);
-    await tester.tap(find.text('Import backup'));
+    await tapButton(tester, 'Import backup');
     await tester.pumpAndSettle();
 
     expect(
@@ -253,7 +321,7 @@ void main() {
   testWidgets('a bad file explains itself and imports nothing', (tester) async {
     files.toPick = 'bad';
     await pump(tester);
-    await tester.tap(find.text('Import backup'));
+    await tapButton(tester, 'Import backup');
     await tester.pumpAndSettle();
 
     expect(find.text('Could not import'), findsOneWidget);
@@ -263,7 +331,7 @@ void main() {
 
   testWidgets('cancelling the picker does nothing', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Import backup'));
+    await tapButton(tester, 'Import backup');
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
   });

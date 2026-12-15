@@ -107,16 +107,39 @@ test/              unit tests for every domain/ service
 
 - Double progression per exercise: rep range (e.g. 8–12); when all sets hit the top,
   suggest + increment and reset to the bottom.
-- Increments (kg): barbell 2.5, dumbbell 2, machine 5; editable per exercise.
+- Increments (kg): barbell 2.5, dumbbell 2, kettlebell 4, machine / cable 5, bodyweight and
+  other 2.5. Settings › Weight steps changes them per kind of equipment for the whole gym (kept
+  in app_meta and in backups); an exercise's own "Weight step" on its form guide wins over that.
+  The step is what the + / − buttons move, what progression adds, and the lightest prefill.
+- RIR is stored on the set it was asked after (`workout_sets.rir`, null = not asked or skipped).
 - Conservative loading: minimum 5 reps and an RPE 8 cap
   (`load ≤ e1RM ÷ (1 + (targetReps + 2) / 30)`). Never prompts a 1RM test.
 - Reps in reserve (RIR): optional prompt after the last set of each exercise, on the rest screen;
-  when skipped, estimated from e1RM.
+  when skipped, estimated from e1RM. It appears after the last working set of a rep-based
+  exercise (not holds, not warm-ups) as 0 1 2 3 4 5+ buttons that can be changed while the rest
+  runs, with Skip to hide it. The answer shows on the set's row ("60 kg × 9 · RIR 2").
 - Short-rest rule: a set after less than 70 % of target rest that misses its reps does not count
   as a miss; if it hits the target it still counts as a success.
 - Two consecutive misses → suggest a −10 % deload.
 - Calisthenics: hitting target reps / hold time suggests the next variation.
 - Everything is a suggestion; the user can always override.
+- How it decides (`workout/domain/progression.dart`), from the last two sessions of the exercise:
+  - Each working set is judged against the target its session had (today's if it had none):
+    at the top = hit, below the bottom = miss, short-rested and below the top = excused.
+  - Every counted set hit → +1 increment from the last set's load, reps to the bottom. If that
+    passes the RPE 8 cap it stays at the same load ("capped"). Holds, and calisthenics
+    variations with a harder one, suggest the next variation instead.
+  - A miss in each of the last two sessions → deload: −10 % rounded down to a step (loaded
+    lifts), one step less added load (bodyweight; never into assistance), none for holds.
+  - Anything else repeats the load, aiming for more reps.
+  - Bodyweight progresses by added load (2.5 kg), or less assistance.
+  - e1RM = Epley with reps in reserve counted as reps, from sets of ≤ 12 reps; without an
+    e1RM there is no cap. A skipped RIR is estimated from the previous session's e1RM.
+  - Only exercises with a target (routine workouts) get suggestions.
+- On the workout screen each exercise shows the suggestion under its target: green for more
+  weight or the next variation, amber for capped or deload, grey for the same load. New working
+  sets start from it. A next variation has "Swap" (while nothing is done yet): "This workout",
+  or "From now on", which also puts it in the routine with the same sets and target.
 
 ## Journal and analytics
 

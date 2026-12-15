@@ -4,6 +4,9 @@ import 'package:uuid/uuid.dart';
 import '../../../core/db/app_database.dart';
 import '../../exercises/domain/exercise_classification.dart';
 import '../../routines/data/routine_repository.dart';
+import '../../settings/data/load_step_store.dart';
+import '../domain/progression.dart';
+import '../domain/rest_rules.dart';
 import '../domain/set_rules.dart';
 
 extension WorkoutSetX on WorkoutSet {
@@ -12,8 +15,9 @@ extension WorkoutSetX on WorkoutSet {
   bool get isDone => completedAt != null;
 }
 
-/// One exercise in a workout with its sets (warm-ups first) and the working
-/// sets from the last finished session that included it.
+/// One exercise in a workout with its sets (warm-ups first), the working
+/// sets from the last finished session that included it, and what the
+/// progression engine suggests from the sessions before this workout.
 class WorkoutExerciseView {
   const WorkoutExerciseView({
     required this.entry,
@@ -21,7 +25,17 @@ class WorkoutExerciseView {
     required this.sets,
     required this.lastSets,
     this.loadClassOverride,
+    this.incrementKg,
+    this.defaultStep,
+    this.suggestion = Suggestion.none,
+    this.nextVariation,
   });
+
+  final Suggestion suggestion;
+
+  /// The next harder step of a calisthenics chain, when the suggestion is
+  /// to move up to it.
+  final Exercise? nextVariation;
 
   final WorkoutExercise entry;
   final Exercise exercise;
@@ -31,11 +45,19 @@ class WorkoutExerciseView {
 
   /// Heavy or light for the rest timer.
   LoadClass get loadClass => loadClassOverride ?? exercise.loadClass;
+
+  /// Set on the exercise's form guide; null = the equipment default.
+  final double? incrementKg;
   final List<WorkoutSet> sets;
   final List<WorkoutSet> lastSets;
 
   TrackingType get type => exercise.trackingType;
-  double get loadStep => LoadStep.forEquipment(exercise.equipment);
+
+  /// The gym's step for this kind of equipment (Settings).
+  final double? defaultStep;
+
+  double get loadStep =>
+      incrementKg ?? defaultStep ?? LoadStep.forEquipment(exercise.equipment);
 
   /// The routine's target per working set; null if added on the spot.
   TargetRange? get target => entry.targetMin == null || entry.targetMax == null
@@ -170,6 +192,18 @@ class WorkoutRepository {
             _db.routines,
           )..where((r) => r.id.equals(workout.routineId!))).getSingleOrNull();
 
+    final steps = await LoadStepStore(_db).load();
+    final plans = {
+      for (final r in rows)
+        r.readTable(_db.workoutExercises).id: await _plan(
+          r.readTable(_db.exercises),
+          r.readTableOrNull(_db.exerciseNotes),
+          steps: steps,
+          target: _target(r.readTable(_db.workoutExercises)),
+          before: workout.startedAt,
+        ),
+    };
+
     return WorkoutView(
       workout: workout,
       routineName: routine?.name,
@@ -181,16 +215,19 @@ class WorkoutRepository {
             loadClassOverride: r
                 .readTableOrNull(_db.exerciseNotes)
                 ?.loadClassOverride,
+            incrementKg: r.readTableOrNull(_db.exerciseNotes)?.incrementKg,
+            defaultStep: steps.forEquipment(
+              r.readTable(_db.exercises).equipment,
+            ),
             sets: _ordered(
               sets.where(
                 (s) =>
                     s.workoutExerciseId == r.readTable(_db.workoutExercises).id,
               ),
             ),
-            lastSets: await _lastSession(
-              r.readTable(_db.exercises).id,
-              before: workout.startedAt,
-            ),
+            lastSets: plans[r.readTable(_db.workoutExercises).id]!.lastSets,
+            suggestion: plans[r.readTable(_db.workoutExercises).id]!.suggestion,
+            nextVariation: plans[r.readTable(_db.workoutExercises).id]!.next,
           ),
       ],
     );
@@ -483,10 +520,13 @@ class WorkoutRepository {
         );
         final last = kind == SetKind.working
             ? [
-                for (final s in await _lastSession(
-                  exercise.id,
-                  before: row.readTable(_db.workouts).startedAt,
-                ))
+                for (final s
+                    in (await _history(
+                          exercise.id,
+                          before: row.readTable(_db.workouts).startedAt,
+                          limit: 1,
+                        )).firstOrNull?.sets ??
+                        const <WorkoutSet>[])
                   s.values,
               ]
             : const <SetValues>[];
@@ -506,6 +546,11 @@ class WorkoutRepository {
             lastSession: last,
             previousInSession: sameKind.lastOrNull?.values,
             equipment: exercise.equipment,
+            loadStep:
+                await _increment(exercise.id) ??
+                (await LoadStepStore(
+                  _db,
+                ).load()).forEquipment(exercise.equipment),
             target: entry.targetMin == null || entry.targetMax == null
                 ? null
                 : TargetRange(entry.targetMin!, entry.targetMax!),
@@ -565,6 +610,16 @@ class WorkoutRepository {
         ),
       );
 
+  /// Saves the reps in reserve from the RIR prompt; null clears it.
+  Future<void> setRir(String setId, int? rir) =>
+      (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
+        WorkoutSetsCompanion(
+          rir: Value(rir),
+          updatedAt: Value(_now),
+          synced: const Value(false),
+        ),
+      );
+
   Future<void> uncompleteSet(String setId) =>
       (_db.update(_db.workoutSets)..where((s) => s.id.equals(setId))).write(
         WorkoutSetsCompanion(
@@ -589,25 +644,23 @@ class WorkoutRepository {
             _db.workouts,
             _db.workoutExercises,
             _db.workoutSets,
+            // The gym's weight steps (Settings).
+            _db.appMeta,
           ]),
         )
         .asyncMap((_) => load());
   }
 
-  /// Done working sets of [exerciseId] from the latest finished workout that
-  /// started before [before] and has at least one of them.
-  Future<List<WorkoutSet>> _lastSession(
+  /// The latest finished sessions of [exerciseId] that started before
+  /// [before] and have at least one done working set, newest first: each
+  /// with its entry (for the target) and those sets in order.
+  Future<List<({WorkoutExercise entry, List<WorkoutSet> sets})>> _history(
     String exerciseId, {
     required DateTime before,
+    int limit = 2,
   }) async {
-    final latest =
-        await (_db.select(_db.workoutSets).join([
-                innerJoin(
-                  _db.workoutExercises,
-                  _db.workoutExercises.id.equalsExp(
-                    _db.workoutSets.workoutExerciseId,
-                  ),
-                ),
+    final entries =
+        await (_db.select(_db.workoutExercises).join([
                 innerJoin(
                   _db.workouts,
                   _db.workouts.id.equalsExp(_db.workoutExercises.workoutId),
@@ -618,22 +671,106 @@ class WorkoutRepository {
                     _db.workoutExercises.deletedAt.isNull() &
                     _db.workouts.deletedAt.isNull() &
                     _db.workouts.finishedAt.isNotNull() &
-                    _db.workouts.startedAt.isSmallerThanValue(before) &
-                    _doneWorking(_db.workoutSets),
+                    _db.workouts.startedAt.isSmallerThanValue(before),
               )
               ..orderBy([
                 OrderingTerm.desc(_db.workouts.startedAt),
                 OrderingTerm.desc(_db.workoutExercises.position),
               ])
-              ..limit(1))
-            .getSingleOrNull();
-    if (latest == null) return const [];
-    final entryId = latest.readTable(_db.workoutExercises).id;
-    return (_db.select(_db.workoutSets)
-          ..where((s) => s.workoutExerciseId.equals(entryId) & _doneWorking(s))
-          ..orderBy([(s) => OrderingTerm.asc(s.position)]))
-        .get();
+              ..limit(limit + 8))
+            .get();
+    final out = <({WorkoutExercise entry, List<WorkoutSet> sets})>[];
+    for (final r in entries) {
+      final entry = r.readTable(_db.workoutExercises);
+      final sets =
+          await (_db.select(_db.workoutSets)
+                ..where(
+                  (s) => s.workoutExerciseId.equals(entry.id) & _doneWorking(s),
+                )
+                ..orderBy([(s) => OrderingTerm.asc(s.position)]))
+              .get();
+      if (sets.isEmpty) continue;
+      out.add((entry: entry, sets: sets));
+      if (out.length == limit) break;
+    }
+    return out;
   }
+
+  /// Last session's sets and the progression suggestion for [exercise] in
+  /// a workout that started at [before] (DESIGN.md › Progression engine).
+  Future<({List<WorkoutSet> lastSets, Suggestion suggestion, Exercise? next})>
+  _plan(
+    Exercise exercise,
+    ExerciseNote? notes, {
+    required LoadSteps steps,
+    required TargetRange? target,
+    required DateTime before,
+  }) async {
+    final history = await _history(exercise.id, before: before);
+    final lastSets = history.firstOrNull?.sets ?? const <WorkoutSet>[];
+    if (target == null || history.isEmpty) {
+      return (lastSets: lastSets, suggestion: Suggestion.none, next: null);
+    }
+    final next = exercise.chain == null || exercise.chainStep == null
+        ? null
+        : await (_db.select(_db.exercises)
+                ..where(
+                  (e) =>
+                      e.chain.equals(exercise.chain!) &
+                      e.chainStep.equals(exercise.chainStep! + 1) &
+                      e.deletedAt.isNull(),
+                )
+                ..limit(1))
+              .getSingleOrNull();
+    final type = exercise.trackingType;
+    final step = notes?.incrementKg ?? steps.forEquipment(exercise.equipment);
+    final suggestion = Progression.suggest(
+      type: type,
+      target: target,
+      step: step,
+      minLoad: type == TrackingType.weightReps ? step : 0,
+      hasNextVariation: next != null,
+      targetRest: RestRules.target(
+        notes?.loadClassOverride ?? exercise.loadClass,
+        SetKind.working,
+      ),
+      history: [
+        for (final h in history)
+          PastSession([
+            for (final (i, s) in h.sets.indexed)
+              LoggedSet(
+                s.values,
+                // The rest is saved on the set before; a warm-up's shorter
+                // rest before the first working set does not count.
+                restBeforeSeconds: i == 0 ? null : h.sets[i - 1].restSeconds,
+                rir: s.rir,
+              ),
+          ], target: _target(h.entry)),
+      ],
+    );
+    return (
+      lastSets: lastSets,
+      suggestion: suggestion,
+      next: suggestion.kind == SuggestionKind.nextVariation ? next : null,
+    );
+  }
+
+  static TargetRange? _target(WorkoutExercise e) =>
+      e.targetMin == null || e.targetMax == null
+      ? null
+      : TargetRange(e.targetMin!, e.targetMax!);
+
+  /// The exercise's notes row (weight step, heavy / light); null if none.
+  Future<ExerciseNote?> _notes(String exerciseId) => (_db.select(
+    _db.exerciseNotes,
+  )..where((n) => n.exerciseId.equals(exerciseId))).getSingleOrNull();
+
+  /// The exercise's own increment from its form guide; null = equipment's.
+  Future<double?> _increment(String exerciseId) async =>
+      (await (_db.select(
+            _db.exerciseNotes,
+          )..where((n) => n.exerciseId.equals(exerciseId))).getSingleOrNull())
+          ?.incrementKg;
 
   Expression<bool> _doneWorking($WorkoutSetsTable s) =>
       s.deletedAt.isNull() &
@@ -650,7 +787,7 @@ class WorkoutRepository {
 
   /// Adds [exercise] at [position] with its sets: [warmupSets] warm-ups, then
   /// [workingSets] working sets (default: as many as last time, or 3),
-  /// pre-filled by [SetPrefill.forNewSet].
+  /// pre-filled from the progression suggestion, else [SetPrefill.forNewSet].
   Future<void> _addEntry({
     required String workoutId,
     required DateTime startedAt,
@@ -660,10 +797,17 @@ class WorkoutRepository {
     int warmupSets = 0,
     TargetRange? target,
   }) async {
-    final last = [
-      for (final s in await _lastSession(exercise.id, before: startedAt))
-        s.values,
-    ];
+    final notes = await _notes(exercise.id);
+    final steps = await LoadStepStore(_db).load();
+    final step = notes?.incrementKg ?? steps.forEquipment(exercise.equipment);
+    final plan = await _plan(
+      exercise,
+      notes,
+      steps: steps,
+      target: target,
+      before: startedAt,
+    );
+    final last = [for (final s in plan.lastSets) s.values];
     final entryId = _uuid.v4();
     await _db
         .into(_db.workoutExercises)
@@ -688,6 +832,7 @@ class WorkoutRepository {
         lastSession: const [],
         previousInSession: previous,
         equipment: exercise.equipment,
+        loadStep: step,
       );
       await _insertSet(entryId, SetKind.warmup, setPosition++, previous);
     }
@@ -697,14 +842,18 @@ class WorkoutRepository {
         entryId,
         SetKind.working,
         setPosition++,
-        SetPrefill.forNewSet(
-          type: exercise.trackingType,
-          kind: SetKind.working,
-          index: i,
-          lastSession: last,
-          equipment: exercise.equipment,
-          target: target,
-        ),
+        // A new load (more weight, or a deload) for every set; otherwise
+        // last session's sets one by one.
+        plan.suggestion.values ??
+            SetPrefill.forNewSet(
+              type: exercise.trackingType,
+              kind: SetKind.working,
+              index: i,
+              lastSession: last,
+              equipment: exercise.equipment,
+              loadStep: step,
+              target: target,
+            ),
       );
     }
   }

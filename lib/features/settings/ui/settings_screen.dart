@@ -8,8 +8,10 @@ import '../../backup/data/backup_service.dart';
 import '../../backup/providers.dart';
 import '../../workout/ui/set_widgets.dart';
 import 'debug_section.dart';
+import 'weight_steps_section.dart';
 
-/// App settings: backup, and debug checks for the phone's alerts.
+/// App settings: weight steps, backup, and debug checks for the phone's
+/// alerts.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -26,6 +28,7 @@ class SettingsScreen extends ConsumerWidget {
           24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
+          const WeightStepsSection(),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
             child: Text(

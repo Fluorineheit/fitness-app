@@ -68,8 +68,18 @@ class SetRow extends StatelessWidget {
             SetBadge(label: label),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                SetFormat.one(type, set.values),
+              child: Text.rich(
+                TextSpan(
+                  text: SetFormat.one(type, set.values),
+                  children: [
+                    if (set.rir case final rir?)
+                      TextSpan(
+                        text:
+                            ' · RIR ${rir >= RirPrompt.most ? '${RirPrompt.most}+' : rir}',
+                        style: TextStyle(fontSize: 13, color: muted),
+                      ),
+                  ],
+                ),
                 style: TextStyle(
                   fontSize: 16,
                   fontFeatures: _tabular,
@@ -456,3 +466,8 @@ Future<void> showSetSheet(
     },
   ),
 );
+
+/// Choices for "reps in reserve": 0 … [most]+.
+abstract final class RirPrompt {
+  static const most = 5;
+}

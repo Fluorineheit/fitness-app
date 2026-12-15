@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/db/app_database.dart';
+import '../../settings/data/load_step_store.dart';
+import '../../workout/domain/set_rules.dart';
 import '../domain/exercise_classification.dart';
 
 /// What the library list is filtered by. `calisthenicsOnly` and `group` are
@@ -25,13 +27,23 @@ class ExerciseDetail {
     required this.exercise,
     required this.notes,
     required this.chain,
+    this.defaultStep,
   });
+
+  /// The gym's step for this kind of equipment (Settings).
+  final double? defaultStep;
 
   final Exercise exercise;
   final ExerciseNote? notes;
   final List<Exercise> chain;
 
   LoadClass get loadClass => notes?.loadClassOverride ?? exercise.loadClass;
+
+  /// The exercise's own increment, else its equipment's.
+  double get increment =>
+      notes?.incrementKg ??
+      defaultStep ??
+      LoadStep.forEquipment(exercise.equipment);
 }
 
 class ExerciseRepository {
@@ -84,6 +96,9 @@ class ExerciseRepository {
         exercise: exercise,
         notes: row.readTableOrNull(_db.exerciseNotes),
         chain: chain,
+        defaultStep: (await LoadStepStore(
+          _db,
+        ).load()).forEquipment(exercise.equipment),
       );
     });
   }
@@ -104,6 +119,10 @@ class ExerciseRepository {
         ExerciseNotesCompanion(loadClassOverride: Value(loadClass)),
         exerciseId,
       );
+
+  /// `null` resets to the equipment default.
+  Future<void> setIncrement(String exerciseId, double? kg) =>
+      _upsertNotes(ExerciseNotesCompanion(incrementKg: Value(kg)), exerciseId);
 
   Future<String> createCustom({
     required String name,

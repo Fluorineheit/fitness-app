@@ -1117,6 +1117,17 @@ class $ExerciseNotesTable extends ExerciseNotes
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   ).withConverter<LoadClass?>($ExerciseNotesTable.$converterloadClassOverriden);
+  static const VerificationMeta _incrementKgMeta = const VerificationMeta(
+    'incrementKg',
+  );
+  @override
+  late final GeneratedColumn<double> incrementKg = GeneratedColumn<double>(
+    'increment_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     updatedAt,
@@ -1126,6 +1137,7 @@ class $ExerciseNotesTable extends ExerciseNotes
     myCues,
     commonMistakes,
     loadClassOverride,
+    incrementKg,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1182,6 +1194,15 @@ class $ExerciseNotesTable extends ExerciseNotes
         ),
       );
     }
+    if (data.containsKey('increment_kg')) {
+      context.handle(
+        _incrementKgMeta,
+        incrementKg.isAcceptableOrUnknown(
+          data['increment_kg']!,
+          _incrementKgMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1222,6 +1243,10 @@ class $ExerciseNotesTable extends ExerciseNotes
               data['${effectivePrefix}load_class_override'],
             ),
           ),
+      incrementKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}increment_kg'],
+      ),
     );
   }
 
@@ -1248,6 +1273,10 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
   final String myCues;
   final String commonMistakes;
   final LoadClass? loadClassOverride;
+
+  /// Load increment in kg for progression and the steppers; null = the
+  /// equipment default (`LoadStep.forEquipment`).
+  final double? incrementKg;
   const ExerciseNote({
     required this.updatedAt,
     this.deletedAt,
@@ -1256,6 +1285,7 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
     required this.myCues,
     required this.commonMistakes,
     this.loadClassOverride,
+    this.incrementKg,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1275,6 +1305,9 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
         ),
       );
     }
+    if (!nullToAbsent || incrementKg != null) {
+      map['increment_kg'] = Variable<double>(incrementKg);
+    }
     return map;
   }
 
@@ -1291,6 +1324,9 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
       loadClassOverride: loadClassOverride == null && nullToAbsent
           ? const Value.absent()
           : Value(loadClassOverride),
+      incrementKg: incrementKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(incrementKg),
     );
   }
 
@@ -1308,6 +1344,7 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
       commonMistakes: serializer.fromJson<String>(json['commonMistakes']),
       loadClassOverride: $ExerciseNotesTable.$converterloadClassOverriden
           .fromJson(serializer.fromJson<String?>(json['loadClassOverride'])),
+      incrementKg: serializer.fromJson<double?>(json['incrementKg']),
     );
   }
   @override
@@ -1325,6 +1362,7 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
           loadClassOverride,
         ),
       ),
+      'incrementKg': serializer.toJson<double?>(incrementKg),
     };
   }
 
@@ -1336,6 +1374,7 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
     String? myCues,
     String? commonMistakes,
     Value<LoadClass?> loadClassOverride = const Value.absent(),
+    Value<double?> incrementKg = const Value.absent(),
   }) => ExerciseNote(
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -1346,6 +1385,7 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
     loadClassOverride: loadClassOverride.present
         ? loadClassOverride.value
         : this.loadClassOverride,
+    incrementKg: incrementKg.present ? incrementKg.value : this.incrementKg,
   );
   ExerciseNote copyWithCompanion(ExerciseNotesCompanion data) {
     return ExerciseNote(
@@ -1362,6 +1402,9 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
       loadClassOverride: data.loadClassOverride.present
           ? data.loadClassOverride.value
           : this.loadClassOverride,
+      incrementKg: data.incrementKg.present
+          ? data.incrementKg.value
+          : this.incrementKg,
     );
   }
 
@@ -1374,7 +1417,8 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
           ..write('exerciseId: $exerciseId, ')
           ..write('myCues: $myCues, ')
           ..write('commonMistakes: $commonMistakes, ')
-          ..write('loadClassOverride: $loadClassOverride')
+          ..write('loadClassOverride: $loadClassOverride, ')
+          ..write('incrementKg: $incrementKg')
           ..write(')'))
         .toString();
   }
@@ -1388,6 +1432,7 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
     myCues,
     commonMistakes,
     loadClassOverride,
+    incrementKg,
   );
   @override
   bool operator ==(Object other) =>
@@ -1399,7 +1444,8 @@ class ExerciseNote extends DataClass implements Insertable<ExerciseNote> {
           other.exerciseId == this.exerciseId &&
           other.myCues == this.myCues &&
           other.commonMistakes == this.commonMistakes &&
-          other.loadClassOverride == this.loadClassOverride);
+          other.loadClassOverride == this.loadClassOverride &&
+          other.incrementKg == this.incrementKg);
 }
 
 class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
@@ -1410,6 +1456,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
   final Value<String> myCues;
   final Value<String> commonMistakes;
   final Value<LoadClass?> loadClassOverride;
+  final Value<double?> incrementKg;
   final Value<int> rowid;
   const ExerciseNotesCompanion({
     this.updatedAt = const Value.absent(),
@@ -1419,6 +1466,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
     this.myCues = const Value.absent(),
     this.commonMistakes = const Value.absent(),
     this.loadClassOverride = const Value.absent(),
+    this.incrementKg = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExerciseNotesCompanion.insert({
@@ -1429,6 +1477,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
     this.myCues = const Value.absent(),
     this.commonMistakes = const Value.absent(),
     this.loadClassOverride = const Value.absent(),
+    this.incrementKg = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : updatedAt = Value(updatedAt),
        exerciseId = Value(exerciseId);
@@ -1440,6 +1489,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
     Expression<String>? myCues,
     Expression<String>? commonMistakes,
     Expression<String>? loadClassOverride,
+    Expression<double>? incrementKg,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1450,6 +1500,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
       if (myCues != null) 'my_cues': myCues,
       if (commonMistakes != null) 'common_mistakes': commonMistakes,
       if (loadClassOverride != null) 'load_class_override': loadClassOverride,
+      if (incrementKg != null) 'increment_kg': incrementKg,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1462,6 +1513,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
     Value<String>? myCues,
     Value<String>? commonMistakes,
     Value<LoadClass?>? loadClassOverride,
+    Value<double?>? incrementKg,
     Value<int>? rowid,
   }) {
     return ExerciseNotesCompanion(
@@ -1472,6 +1524,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
       myCues: myCues ?? this.myCues,
       commonMistakes: commonMistakes ?? this.commonMistakes,
       loadClassOverride: loadClassOverride ?? this.loadClassOverride,
+      incrementKg: incrementKg ?? this.incrementKg,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1504,6 +1557,9 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
         ),
       );
     }
+    if (incrementKg.present) {
+      map['increment_kg'] = Variable<double>(incrementKg.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1520,6 +1576,7 @@ class ExerciseNotesCompanion extends UpdateCompanion<ExerciseNote> {
           ..write('myCues: $myCues, ')
           ..write('commonMistakes: $commonMistakes, ')
           ..write('loadClassOverride: $loadClassOverride, ')
+          ..write('incrementKg: $incrementKg, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3118,6 +3175,15 @@ class $WorkoutSetsTable extends WorkoutSets
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _rirMeta = const VerificationMeta('rir');
+  @override
+  late final GeneratedColumn<int> rir = GeneratedColumn<int>(
+    'rir',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     updatedAt,
@@ -3132,6 +3198,7 @@ class $WorkoutSetsTable extends WorkoutSets
     seconds,
     completedAt,
     restSeconds,
+    rir,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3225,6 +3292,12 @@ class $WorkoutSetsTable extends WorkoutSets
         ),
       );
     }
+    if (data.containsKey('rir')) {
+      context.handle(
+        _rirMeta,
+        rir.isAcceptableOrUnknown(data['rir']!, _rirMeta),
+      );
+    }
     return context;
   }
 
@@ -3284,6 +3357,10 @@ class $WorkoutSetsTable extends WorkoutSets
         DriftSqlType.int,
         data['${effectivePrefix}rest_seconds'],
       ),
+      rir: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}rir'],
+      ),
     );
   }
 
@@ -3314,6 +3391,10 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
   /// Rest actually taken after this set: from its Done until Skip, or the
   /// full timer if it ran out. Null if no rest timer ran.
   final int? restSeconds;
+
+  /// Reps in reserve from the RIR prompt after an exercise's last working
+  /// set; null when not asked or skipped (then estimated from e1RM).
+  final int? rir;
   const WorkoutSet({
     required this.updatedAt,
     this.deletedAt,
@@ -3327,6 +3408,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     this.seconds,
     this.completedAt,
     this.restSeconds,
+    this.rir,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3359,6 +3441,9 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     if (!nullToAbsent || restSeconds != null) {
       map['rest_seconds'] = Variable<int>(restSeconds);
     }
+    if (!nullToAbsent || rir != null) {
+      map['rir'] = Variable<int>(rir);
+    }
     return map;
   }
 
@@ -3386,6 +3471,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
       restSeconds: restSeconds == null && nullToAbsent
           ? const Value.absent()
           : Value(restSeconds),
+      rir: rir == null && nullToAbsent ? const Value.absent() : Value(rir),
     );
   }
 
@@ -3409,6 +3495,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
       seconds: serializer.fromJson<int?>(json['seconds']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       restSeconds: serializer.fromJson<int?>(json['restSeconds']),
+      rir: serializer.fromJson<int?>(json['rir']),
     );
   }
   @override
@@ -3429,6 +3516,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
       'seconds': serializer.toJson<int?>(seconds),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
       'restSeconds': serializer.toJson<int?>(restSeconds),
+      'rir': serializer.toJson<int?>(rir),
     };
   }
 
@@ -3445,6 +3533,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     Value<int?> seconds = const Value.absent(),
     Value<DateTime?> completedAt = const Value.absent(),
     Value<int?> restSeconds = const Value.absent(),
+    Value<int?> rir = const Value.absent(),
   }) => WorkoutSet(
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -3458,6 +3547,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     seconds: seconds.present ? seconds.value : this.seconds,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
     restSeconds: restSeconds.present ? restSeconds.value : this.restSeconds,
+    rir: rir.present ? rir.value : this.rir,
   );
   WorkoutSet copyWithCompanion(WorkoutSetsCompanion data) {
     return WorkoutSet(
@@ -3479,6 +3569,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
       restSeconds: data.restSeconds.present
           ? data.restSeconds.value
           : this.restSeconds,
+      rir: data.rir.present ? data.rir.value : this.rir,
     );
   }
 
@@ -3496,7 +3587,8 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
           ..write('reps: $reps, ')
           ..write('seconds: $seconds, ')
           ..write('completedAt: $completedAt, ')
-          ..write('restSeconds: $restSeconds')
+          ..write('restSeconds: $restSeconds, ')
+          ..write('rir: $rir')
           ..write(')'))
         .toString();
   }
@@ -3515,6 +3607,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     seconds,
     completedAt,
     restSeconds,
+    rir,
   );
   @override
   bool operator ==(Object other) =>
@@ -3531,7 +3624,8 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
           other.reps == this.reps &&
           other.seconds == this.seconds &&
           other.completedAt == this.completedAt &&
-          other.restSeconds == this.restSeconds);
+          other.restSeconds == this.restSeconds &&
+          other.rir == this.rir);
 }
 
 class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
@@ -3547,6 +3641,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
   final Value<int?> seconds;
   final Value<DateTime?> completedAt;
   final Value<int?> restSeconds;
+  final Value<int?> rir;
   final Value<int> rowid;
   const WorkoutSetsCompanion({
     this.updatedAt = const Value.absent(),
@@ -3561,6 +3656,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     this.seconds = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.restSeconds = const Value.absent(),
+    this.rir = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WorkoutSetsCompanion.insert({
@@ -3576,6 +3672,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     this.seconds = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.restSeconds = const Value.absent(),
+    this.rir = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : updatedAt = Value(updatedAt),
        id = Value(id),
@@ -3595,6 +3692,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     Expression<int>? seconds,
     Expression<DateTime>? completedAt,
     Expression<int>? restSeconds,
+    Expression<int>? rir,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3610,6 +3708,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
       if (seconds != null) 'seconds': seconds,
       if (completedAt != null) 'completed_at': completedAt,
       if (restSeconds != null) 'rest_seconds': restSeconds,
+      if (rir != null) 'rir': rir,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3627,6 +3726,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     Value<int?>? seconds,
     Value<DateTime?>? completedAt,
     Value<int?>? restSeconds,
+    Value<int?>? rir,
     Value<int>? rowid,
   }) {
     return WorkoutSetsCompanion(
@@ -3642,6 +3742,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
       seconds: seconds ?? this.seconds,
       completedAt: completedAt ?? this.completedAt,
       restSeconds: restSeconds ?? this.restSeconds,
+      rir: rir ?? this.rir,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3687,6 +3788,9 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     if (restSeconds.present) {
       map['rest_seconds'] = Variable<int>(restSeconds.value);
     }
+    if (rir.present) {
+      map['rir'] = Variable<int>(rir.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3708,6 +3812,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
           ..write('seconds: $seconds, ')
           ..write('completedAt: $completedAt, ')
           ..write('restSeconds: $restSeconds, ')
+          ..write('rir: $rir, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5400,6 +5505,7 @@ typedef $$ExerciseNotesTableCreateCompanionBuilder =
       Value<String> myCues,
       Value<String> commonMistakes,
       Value<LoadClass?> loadClassOverride,
+      Value<double?> incrementKg,
       Value<int> rowid,
     });
 typedef $$ExerciseNotesTableUpdateCompanionBuilder =
@@ -5411,6 +5517,7 @@ typedef $$ExerciseNotesTableUpdateCompanionBuilder =
       Value<String> myCues,
       Value<String> commonMistakes,
       Value<LoadClass?> loadClassOverride,
+      Value<double?> incrementKg,
       Value<int> rowid,
     });
 
@@ -5480,6 +5587,11 @@ class $$ExerciseNotesTableFilterComposer
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
+  ColumnFilters<double> get incrementKg => $composableBuilder(
+    column: $table.incrementKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$ExercisesTableFilterComposer get exerciseId {
     final $$ExercisesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -5543,6 +5655,11 @@ class $$ExerciseNotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<double> get incrementKg => $composableBuilder(
+    column: $table.incrementKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ExercisesTableOrderingComposer get exerciseId {
     final $$ExercisesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5598,6 +5715,11 @@ class $$ExerciseNotesTableAnnotationComposer
         column: $table.loadClassOverride,
         builder: (column) => column,
       );
+
+  GeneratedColumn<double> get incrementKg => $composableBuilder(
+    column: $table.incrementKg,
+    builder: (column) => column,
+  );
 
   $$ExercisesTableAnnotationComposer get exerciseId {
     final $$ExercisesTableAnnotationComposer composer = $composerBuilder(
@@ -5658,6 +5780,7 @@ class $$ExerciseNotesTableTableManager
                 Value<String> myCues = const Value.absent(),
                 Value<String> commonMistakes = const Value.absent(),
                 Value<LoadClass?> loadClassOverride = const Value.absent(),
+                Value<double?> incrementKg = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExerciseNotesCompanion(
                 updatedAt: updatedAt,
@@ -5667,6 +5790,7 @@ class $$ExerciseNotesTableTableManager
                 myCues: myCues,
                 commonMistakes: commonMistakes,
                 loadClassOverride: loadClassOverride,
+                incrementKg: incrementKg,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5678,6 +5802,7 @@ class $$ExerciseNotesTableTableManager
                 Value<String> myCues = const Value.absent(),
                 Value<String> commonMistakes = const Value.absent(),
                 Value<LoadClass?> loadClassOverride = const Value.absent(),
+                Value<double?> incrementKg = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExerciseNotesCompanion.insert(
                 updatedAt: updatedAt,
@@ -5687,6 +5812,7 @@ class $$ExerciseNotesTableTableManager
                 myCues: myCues,
                 commonMistakes: commonMistakes,
                 loadClassOverride: loadClassOverride,
+                incrementKg: incrementKg,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7215,6 +7341,7 @@ typedef $$WorkoutSetsTableCreateCompanionBuilder =
       Value<int?> seconds,
       Value<DateTime?> completedAt,
       Value<int?> restSeconds,
+      Value<int?> rir,
       Value<int> rowid,
     });
 typedef $$WorkoutSetsTableUpdateCompanionBuilder =
@@ -7231,6 +7358,7 @@ typedef $$WorkoutSetsTableUpdateCompanionBuilder =
       Value<int?> seconds,
       Value<DateTime?> completedAt,
       Value<int?> restSeconds,
+      Value<int?> rir,
       Value<int> rowid,
     });
 
@@ -7322,6 +7450,11 @@ class $$WorkoutSetsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get rir => $composableBuilder(
+    column: $table.rir,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$WorkoutExercisesTableFilterComposer get workoutExerciseId {
     final $$WorkoutExercisesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -7410,6 +7543,11 @@ class $$WorkoutSetsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get rir => $composableBuilder(
+    column: $table.rir,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$WorkoutExercisesTableOrderingComposer get workoutExerciseId {
     final $$WorkoutExercisesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7480,6 +7618,9 @@ class $$WorkoutSetsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get rir =>
+      $composableBuilder(column: $table.rir, builder: (column) => column);
+
   $$WorkoutExercisesTableAnnotationComposer get workoutExerciseId {
     final $$WorkoutExercisesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -7544,6 +7685,7 @@ class $$WorkoutSetsTableTableManager
                 Value<int?> seconds = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<int?> restSeconds = const Value.absent(),
+                Value<int?> rir = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion(
                 updatedAt: updatedAt,
@@ -7558,6 +7700,7 @@ class $$WorkoutSetsTableTableManager
                 seconds: seconds,
                 completedAt: completedAt,
                 restSeconds: restSeconds,
+                rir: rir,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7574,6 +7717,7 @@ class $$WorkoutSetsTableTableManager
                 Value<int?> seconds = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<int?> restSeconds = const Value.absent(),
+                Value<int?> rir = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion.insert(
                 updatedAt: updatedAt,
@@ -7588,6 +7732,7 @@ class $$WorkoutSetsTableTableManager
                 seconds: seconds,
                 completedAt: completedAt,
                 restSeconds: restSeconds,
+                rir: rir,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

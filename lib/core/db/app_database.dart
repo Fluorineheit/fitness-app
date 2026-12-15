@@ -9,7 +9,7 @@ import '../../features/workout/domain/set_rules.dart';
 
 part 'app_database.g.dart';
 
-/// Columns every syncable row carries (DESIGN.md › Data model rules).
+/// Columns every syncable row carries (DESIGN.md â€º Data model rules).
 /// Timestamps are always written as UTC.
 mixin SyncColumns on Table {
   DateTimeColumn get updatedAt => dateTime()();
@@ -64,6 +64,10 @@ class ExerciseNotes extends Table with SyncColumns {
   TextColumn get commonMistakes => text().withDefault(const Constant(''))();
   TextColumn get loadClassOverride => textEnum<LoadClass>().nullable()();
 
+  /// Load increment in kg for progression and the steppers; null = the
+  /// equipment default (`LoadStep.forEquipment`).
+  RealColumn get incrementKg => real().nullable()();
+
   @override
   Set<Column> get primaryKey => {exerciseId};
 }
@@ -101,8 +105,8 @@ class WorkoutExercises extends Table with SyncColumns {
 }
 
 /// One set. Which value columns are used depends on the exercise's
-/// [TrackingType]: weight × reps, bodyweight reps with `weightKg` as added
-/// (+) or assisted (−) load, or a hold in `seconds`.
+/// [TrackingType]: weight Ã— reps, bodyweight reps with `weightKg` as added
+/// (+) or assisted (âˆ’) load, or a hold in `seconds`.
 /// `completedAt == null` means the set is planned but not done yet.
 class WorkoutSets extends Table with SyncColumns {
   TextColumn get id => text()();
@@ -121,12 +125,16 @@ class WorkoutSets extends Table with SyncColumns {
   /// full timer if it ran out. Null if no rest timer ran.
   IntColumn get restSeconds => integer().nullable()();
 
+  /// Reps in reserve from the RIR prompt after an exercise's last working
+  /// set; null when not asked or skipped (then estimated from e1RM).
+  IntColumn get rir => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
 
 /// A planned workout. Routines are done in [position] order, then the
-/// rotation starts over (DESIGN.md › Scheduling).
+/// rotation starts over (DESIGN.md â€º Scheduling).
 class Routines extends Table with SyncColumns {
   TextColumn get id => text()();
   TextColumn get name => text()();
@@ -137,7 +145,7 @@ class Routines extends Table with SyncColumns {
 }
 
 /// An exercise in a routine with its target: [workingSets] sets of
-/// [targetMin]–[targetMax] reps (seconds for a hold), plus optional warm-ups.
+/// [targetMin]â€“[targetMax] reps (seconds for a hold), plus optional warm-ups.
 class RoutineExercises extends Table with SyncColumns {
   TextColumn get id => text()();
   TextColumn get routineId => text().references(Routines, #id)();
@@ -188,7 +196,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -208,6 +216,12 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(workouts, workouts.routineId);
         await m.addColumn(workoutExercises, workoutExercises.targetMin);
         await m.addColumn(workoutExercises, workoutExercises.targetMax);
+      }
+      if (from >= 2 && from < 5) {
+        await m.addColumn(workoutSets, workoutSets.rir);
+      }
+      if (from < 5) {
+        await m.addColumn(exerciseNotes, exerciseNotes.incrementKg);
       }
     },
     beforeOpen: (details) => customStatement('PRAGMA foreign_keys = ON'),

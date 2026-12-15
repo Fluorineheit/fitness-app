@@ -68,17 +68,87 @@ abstract final class SetLimits {
   static const minHoldSeconds = LoadStep.holdSeconds;
 }
 
-/// Stepper increments (DESIGN.md › Progression engine).
+/// Stepper increments (DESIGN.md › Progression engine). An exercise's own
+/// increment (set on its form guide) wins over [forEquipment].
 abstract final class LoadStep {
   static const holdSeconds = 5;
 
+  /// What the form guide offers, in kg.
+  static const choices = [0.5, 1.0, 1.25, 2.0, 2.5, 4.0, 5.0, 10.0];
+
+  /// The built-in step, before any gym-wide setting ([LoadSteps]).
   static double forEquipment(String? equipment) =>
+      const LoadSteps().forEquipment(equipment);
+}
+
+/// Kinds of equipment that share a weight step (Settings › Weight steps).
+enum EquipmentGroup {
+  barbell('Barbell', 'Barbells and EZ bars', 2.5),
+  dumbbell('Dumbbell', 'Dumbbells', 2),
+  kettlebell('Kettlebell', 'Kettlebells', 4),
+  machine('Machine', 'Machines and cables', 5),
+  bodyweight('Bodyweight', 'Added or assisted load', 2.5),
+  other('Other', 'Everything else, custom exercises too', 2.5);
+
+  const EquipmentGroup(this.label, this.description, this.defaultStep);
+  final String label;
+  final String description;
+  final double defaultStep;
+
+  /// From the dataset's equipment text.
+  static EquipmentGroup of(String? equipment) =>
       switch (equipment?.trim().toLowerCase()) {
-        'dumbbell' => 2,
-        'kettlebells' => 4,
-        'machine' || 'cable' => 5,
-        _ => 2.5,
+        'barbell' || 'e-z curl bar' => barbell,
+        'dumbbell' => dumbbell,
+        'kettlebells' => kettlebell,
+        'machine' || 'cable' => machine,
+        'body only' => bodyweight,
+        _ => other,
       };
+}
+
+/// The gym's weight step per [EquipmentGroup]: the ones set in Settings,
+/// else the defaults. An exercise's own step (form guide) wins over both.
+class LoadSteps {
+  const LoadSteps([this.custom = const {}]);
+
+  /// Only steps that differ from the default.
+  final Map<EquipmentGroup, double> custom;
+
+  double of(EquipmentGroup group) => custom[group] ?? group.defaultStep;
+
+  double forEquipment(String? equipment) => of(EquipmentGroup.of(equipment));
+
+  /// Sets one group's step; null or the default removes the custom one.
+  LoadSteps withStep(EquipmentGroup group, double? kg) => LoadSteps({
+    for (final e in custom.entries)
+      if (e.key != group) e.key: e.value,
+    if (kg != null && kg > 0 && kg != group.defaultStep) group: kg,
+  });
+
+  Map<String, double> toJson() => {
+    for (final e in custom.entries) e.key.name: e.value,
+  };
+
+  /// Unknown groups and values that are not positive numbers are ignored.
+  static LoadSteps fromJson(Map<String, Object?> json) => LoadSteps({
+    for (final g in EquipmentGroup.values)
+      if (json[g.name] case final num kg when kg > 0) g: kg.toDouble(),
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is LoadSteps &&
+      other.custom.length == custom.length &&
+      custom.entries.every((e) => other.custom[e.key] == e.value);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(
+    custom.entries.map((e) => Object.hash(e.key, e.value)),
+  );
+
+  @override
+  String toString() => 'LoadSteps($custom)';
 }
 
 /// A routine's target for each working set: [min]–[max] reps, or seconds for
@@ -153,6 +223,7 @@ abstract final class SetPrefill {
     SetValues? previousInSession,
     String? equipment,
     TargetRange? target,
+    double? loadStep,
   }) {
     final fresh = defaults(type, kind, equipment);
     final source =
@@ -164,7 +235,10 @@ abstract final class SetPrefill {
             : type == TrackingType.hold
             ? SetValues(seconds: target.min)
             : SetValues(weightKg: fresh.weightKg, reps: target.min));
-    return source.adjust(type, minLoad: LoadStep.forEquipment(equipment));
+    return source.adjust(
+      type,
+      minLoad: loadStep ?? LoadStep.forEquipment(equipment),
+    );
   }
 
   static SetValues defaults(

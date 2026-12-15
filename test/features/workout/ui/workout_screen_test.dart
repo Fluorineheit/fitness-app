@@ -8,12 +8,17 @@ import 'package:gym_tracker/core/db/app_database.dart';
 import 'package:gym_tracker/core/theme/app_theme.dart';
 import 'package:gym_tracker/features/exercises/domain/exercise_classification.dart';
 import 'package:gym_tracker/features/workout/data/workout_repository.dart';
+import 'package:gym_tracker/features/routines/data/routine_repository.dart';
+import 'package:gym_tracker/features/routines/providers.dart';
+import 'package:gym_tracker/features/workout/domain/progression.dart';
 import 'package:gym_tracker/features/workout/domain/set_rules.dart';
 import 'package:gym_tracker/core/platform/platform_providers.dart';
 import 'package:gym_tracker/features/workout/data/rest_store.dart';
 import 'package:gym_tracker/features/workout/domain/rest_rules.dart';
 import 'package:gym_tracker/features/workout/providers.dart';
 import 'package:gym_tracker/features/workout/rest_controller.dart';
+import 'package:gym_tracker/features/workout/ui/rest_screen.dart';
+import 'package:gym_tracker/features/workout/ui/set_widgets.dart';
 import 'package:gym_tracker/features/workout/ui/workout_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +32,9 @@ void main() {
     TrackingType type,
     List<(SetKind, SetValues, bool)> sets, {
     List<SetValues> last = const [],
+    TargetRange? target,
+    Suggestion suggestion = Suggestion.none,
+    Exercise? next,
   }) {
     WorkoutSet row((SetKind, SetValues, bool) s, int i, String prefix) =>
         WorkoutSet(
@@ -47,9 +55,13 @@ void main() {
         workoutId: 'w',
         exerciseId: name,
         position: 0,
+        targetMin: target?.min,
+        targetMax: target?.max,
         updatedAt: t,
         synced: false,
       ),
+      suggestion: suggestion,
+      nextVariation: next,
       exercise: Exercise(
         id: name,
         source: ExerciseSource.dataset,
@@ -307,6 +319,223 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('suggestions show on the cards; Swap moves up a variation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final workouts = _RecordingWorkouts(db);
+    final routines = _RecordingRoutines(db);
+
+    final lsit = item('L-sit', TrackingType.hold, const []).exercise;
+    final suggested = WorkoutView(
+      workout: Workout(
+        id: 'w',
+        startedAt: t,
+        routineId: 'push',
+        updatedAt: t,
+        synced: false,
+      ),
+      routineName: 'Push A',
+      exercises: [
+        item(
+          'Bench',
+          TrackingType.weightReps,
+          [(w, const SetValues(weightKg: 62.5, reps: 6), false)],
+          target: const TargetRange(6, 10),
+          suggestion: const Suggestion(
+            SuggestionKind.addLoad,
+            values: SetValues(weightKg: 62.5, reps: 6),
+            from: 60,
+          ),
+        ),
+        item(
+          'Tuck L-sit',
+          TrackingType.hold,
+          [(w, const SetValues(seconds: 20), false)],
+          target: const TargetRange(20, 40),
+          suggestion: const Suggestion(SuggestionKind.nextVariation),
+          next: lsit,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          workoutProvider('w').overrideWith((ref) => Stream.value(suggested)),
+          workoutRepositoryProvider.overrideWithValue(workouts),
+          routineRepositoryProvider.overrideWithValue(routines),
+          restStoreProvider.overrideWithValue(RestStore(db)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const WorkoutScreen(workoutId: 'w'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(
+      find.text('Every set hit 10 last time: now 62.5 kg × 6'),
+      findsOneWidget,
+    );
+    final moveUp = find.text('Every set hit 40 s last time: ready for L-sit');
+    await tester.scrollUntilVisible(moveUp, 200);
+    expect(tester.takeException(), isNull);
+
+    final swap = find.widgetWithText(TextButton, 'Swap');
+    await tester.ensureVisible(swap);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(swap);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Move up to L-sit?'), findsOneWidget);
+    await tester.tap(find.text('From now on'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(routines.replaced, [('push', 'Tuck L-sit', 'L-sit')]);
+    expect(workouts.swapped, [('Tuck L-sit', 'L-sit')]);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('RIR prompt on the rest screen', () {
+    /// The rest screen after [restSet] with [exercise] as the only one.
+    Future<_RecordingWorkouts> rest(
+      WidgetTester tester,
+      WorkoutExerciseView exercise,
+      String restSet,
+    ) async {
+      tester.view.physicalSize = const Size(412, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final workouts = _RecordingWorkouts(db);
+      final period = RestPeriod.start(restSet, t, const Duration(minutes: 3));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            workoutProvider('w').overrideWith(
+              (ref) => Stream.value(
+                WorkoutView(
+                  workout: Workout(
+                    id: 'w',
+                    startedAt: t,
+                    updatedAt: t,
+                    synced: false,
+                  ),
+                  exercises: [exercise],
+                ),
+              ),
+            ),
+            workoutRepositoryProvider.overrideWithValue(workouts),
+            restControllerProvider.overrideWith(() => _FixedRest(period)),
+            clockProvider.overrideWithValue(
+              () => t.add(const Duration(minutes: 1)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const RestScreen(workoutId: 'w'),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      return workouts;
+    }
+
+    WorkoutExerciseView bench({required bool lastDone, int? rir}) {
+      final e = item('Bench', TrackingType.weightReps, [
+        (SetKind.warmup, const SetValues(weightKg: 20, reps: 10), true),
+        (w, const SetValues(weightKg: 60, reps: 10), true),
+        (w, const SetValues(weightKg: 60, reps: 9), lastDone),
+      ]);
+      return WorkoutExerciseView(
+        entry: e.entry,
+        exercise: e.exercise,
+        lastSets: const [],
+        sets: [
+          ...e.sets.take(2),
+          e.sets.last.copyWith(rir: Value(rir)),
+        ],
+      );
+    }
+
+    testWidgets('after the last working set: asks, saves, can skip', (
+      tester,
+    ) async {
+      final e = bench(lastDone: true);
+      final workouts = await rest(tester, e, e.sets.last.id);
+      expect(find.text('Reps in reserve'), findsOneWidget);
+      expect(find.text('5+'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'fits a phone');
+
+      await tester.tap(find.widgetWithText(OutlinedButton, '2'));
+      await tester.pump();
+      expect(workouts.rirs, [(e.sets.last.id, 2)]);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Skip'));
+      await tester.pump();
+      expect(find.text('Reps in reserve'), findsNothing);
+      expect(find.text('Skip rest'), findsOneWidget, reason: 'rest goes on');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a saved answer is shown selected', (tester) async {
+      final e = bench(lastDone: true, rir: 2);
+      await rest(tester, e, e.sets.last.id);
+      expect(find.widgetWithText(FilledButton, '2'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '2'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('not while working sets are left, nor after a warm-up', (
+      tester,
+    ) async {
+      final e = bench(lastDone: false);
+      await rest(tester, e, e.sets[1].id);
+      expect(find.text('Reps in reserve'), findsNothing);
+      await rest(tester, e, e.sets.first.id);
+      expect(find.text('Reps in reserve'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('not for holds', (tester) async {
+      final e = item('Plank', TrackingType.hold, [
+        (w, const SetValues(seconds: 40), true),
+      ]);
+      await rest(tester, e, e.sets.single.id);
+      expect(find.text('Reps in reserve'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a logged set shows its RIR', (tester) async {
+      tester.view.physicalSize = const Size(412, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final e = bench(lastDone: true, rir: 5);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SetRow(label: '2', type: e.type, set: e.sets.last),
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('60 kg × 9 · RIR 5+', findRichText: true),
+        findsOneWidget,
+      );
+    });
+  });
 }
 
 /// Completes sets in memory and publishes the next view, like the database
@@ -354,4 +583,31 @@ class _FixedRest extends RestController {
     restored = Future.value();
     return period;
   }
+}
+
+class _RecordingWorkouts extends WorkoutRepository {
+  _RecordingWorkouts(super.db);
+
+  final swapped = <(String, String)>[];
+  final rirs = <(String, int?)>[];
+
+  @override
+  Future<void> setRir(String setId, int? rir) async => rirs.add((setId, rir));
+
+  @override
+  Future<void> swapExercise(String entryId, String exerciseId) async =>
+      swapped.add((entryId, exerciseId));
+}
+
+class _RecordingRoutines extends RoutineRepository {
+  _RecordingRoutines(super.db);
+
+  final replaced = <(String, String, String)>[];
+
+  @override
+  Future<void> replaceExercise(
+    String routineId,
+    String fromExerciseId,
+    String toExerciseId,
+  ) async => replaced.add((routineId, fromExerciseId, toExerciseId));
 }

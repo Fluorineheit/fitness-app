@@ -181,4 +181,56 @@ void main() {
       expect(SetPrefill.initialWorkingSets(5), 5);
     });
   });
+
+  group('EquipmentGroup.of', () {
+    for (final (equipment, group) in [
+      ('barbell', EquipmentGroup.barbell),
+      ('e-z curl bar', EquipmentGroup.barbell),
+      ('Dumbbell', EquipmentGroup.dumbbell),
+      ('kettlebells', EquipmentGroup.kettlebell),
+      ('machine', EquipmentGroup.machine),
+      ('cable', EquipmentGroup.machine),
+      ('body only', EquipmentGroup.bodyweight),
+      ('bands', EquipmentGroup.other),
+      (null, EquipmentGroup.other),
+    ]) {
+      test(
+        '$equipment → ${group.name}',
+        () => expect(EquipmentGroup.of(equipment), group),
+      );
+    }
+  });
+
+  group('LoadSteps', () {
+    test('defaults until one is set', () {
+      const steps = LoadSteps();
+      expect(steps.forEquipment('barbell'), 2.5);
+      final five = steps.withStep(EquipmentGroup.barbell, 5);
+      expect(five.forEquipment('barbell'), 5);
+      expect(five.forEquipment('e-z curl bar'), 5);
+      expect(five.forEquipment('dumbbell'), 2, reason: 'other groups kept');
+    });
+
+    test('the default or null removes the custom step', () {
+      final five = const LoadSteps().withStep(EquipmentGroup.barbell, 5);
+      expect(five.withStep(EquipmentGroup.barbell, 2.5).custom, isEmpty);
+      expect(five.withStep(EquipmentGroup.barbell, null).custom, isEmpty);
+    });
+
+    test('JSON round trip; bad values are ignored', () {
+      final steps = const LoadSteps()
+          .withStep(EquipmentGroup.barbell, 5)
+          .withStep(EquipmentGroup.dumbbell, 2.5);
+      expect(LoadSteps.fromJson(steps.toJson()), steps);
+      expect(
+        LoadSteps.fromJson({
+          'barbell': 5,
+          'dumbbell': -1,
+          'sled': 10,
+          'x': 'y',
+        }),
+        const LoadSteps().withStep(EquipmentGroup.barbell, 5),
+      );
+    });
+  });
 }

@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/app_database.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../workout/domain/set_rules.dart';
+import '../../workout/ui/set_widgets.dart';
 import '../domain/exercise_classification.dart';
 import '../providers.dart';
 
@@ -83,6 +85,15 @@ class ExerciseDetailScreen extends ConsumerWidget {
                 isOverridden: d.notes?.loadClassOverride != null,
                 onChanged: (v) => repo.setLoadClass(e.id, v),
               ),
+              if (e.trackingType != TrackingType.hold) ...[
+                const SizedBox(height: 10),
+                _IncrementCard(
+                  increment: d.increment,
+                  fallback: d.defaultStep ?? LoadStep.forEquipment(e.equipment),
+                  isOverridden: d.notes?.incrementKg != null,
+                  onChanged: (v) => repo.setIncrement(e.id, v),
+                ),
+              ],
               if (e.instructions.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _SectionCard(
@@ -365,6 +376,93 @@ class _RestCard extends StatelessWidget {
               TextButton(
                 onPressed: () => onChanged(null),
                 child: const Text('Reset to default'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The load step for the + / − buttons and for progression.
+class _IncrementCard extends StatelessWidget {
+  const _IncrementCard({
+    required this.increment,
+    required this.fallback,
+    required this.isOverridden,
+    required this.onChanged,
+  });
+
+  final double increment;
+
+  /// The gym's step for this kind of equipment (Settings).
+  final double fallback;
+  final bool isOverridden;
+  final Future<void> Function(double?) onChanged;
+
+  /// Saves [kg], or clears the override when it is the default anyway.
+  Future<void> _set(double kg) => onChanged(kg == fallback ? null : kg);
+
+  @override
+  Widget build(BuildContext context) {
+    const choices = LoadStep.choices;
+    final smaller = choices.lastWhere((c) => c < increment, orElse: () => 0);
+    final bigger = choices.firstWhere((c) => c > increment, orElse: () => 0);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return _SectionCard(
+      title: 'Weight step',
+      child: Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ValueStepper(
+              value: SetFormat.weight(increment),
+              unit: 'kg',
+              onMinus: () {
+                if (smaller > 0) _set(smaller);
+              },
+              onPlus: () {
+                if (bigger > 0) _set(bigger);
+              },
+              onEdit: () async {
+                final picked = await showDialog<double>(
+                  context: context,
+                  builder: (context) => SimpleDialog(
+                    title: const Text('Weight step'),
+                    children: [
+                      for (final c in choices)
+                        SimpleDialogOption(
+                          onPressed: () => Navigator.of(context).pop(c),
+                          child: Text(
+                            '${SetFormat.weight(c)} kg',
+                            style: TextStyle(
+                              fontWeight: c == increment
+                                  ? FontWeight.w700
+                                  : null,
+                              color: c == increment ? AppColors.accent : null,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+                if (picked != null) await _set(picked);
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Used by the + / − buttons, and added when every set reaches '
+              'the top of the range. The default comes from Settings › '
+              'Weight steps.',
+              style: TextStyle(color: muted),
+            ),
+            if (isOverridden)
+              TextButton(
+                onPressed: () => onChanged(null),
+                child: Text(
+                  'Reset to default (${SetFormat.weight(fallback)} kg)',
+                ),
               ),
           ],
         ),

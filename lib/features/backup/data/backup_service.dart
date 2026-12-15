@@ -38,7 +38,7 @@ class BackupException implements Exception {
 
 /// A manual backup of everything the user made (DESIGN.md › Data model):
 /// custom exercises, notes, workouts with their sets, routines, and the
-/// rotation and reminder settings. Rows are kept exactly as stored,
+/// rotation, reminder and weight step settings. Rows are kept exactly as stored,
 /// soft-deleted ones included, so nothing is lost or reinterpreted.
 ///
 /// Import merges by id and never deletes: a row missing here is added, a row
@@ -54,7 +54,7 @@ class BackupService {
   static const format = 1;
 
   /// Settings worth carrying to a new phone; added only if missing here.
-  static const metaKeys = ['rotation_next', 'reminders'];
+  static const metaKeys = ['rotation_next', 'reminders', 'load_steps'];
 
   /// In foreign-key order, so parents are imported before children.
   List<({TableInfo table, String key, String? where})> get _tables => [

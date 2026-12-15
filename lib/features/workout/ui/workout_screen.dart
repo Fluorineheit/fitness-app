@@ -9,6 +9,8 @@ import '../../exercises/ui/exercise_detail_screen.dart';
 import '../../exercises/ui/exercise_list_screen.dart';
 import '../../exercises/ui/exercise_thumb.dart';
 import '../data/workout_repository.dart';
+import '../../routines/providers.dart';
+import '../domain/progression.dart';
 import '../domain/set_rules.dart';
 import '../../../core/platform/platform_providers.dart';
 import '../../../core/platform/platform_services.dart';
@@ -367,6 +369,23 @@ class _ExerciseCard extends ConsumerWidget {
                               style: TextStyle(color: muted),
                             ),
                           ),
+                        if (item.target case final target?)
+                          if (SuggestionText.of(
+                                item.suggestion,
+                                type: item.type,
+                                target: target,
+                                step: item.loadStep,
+                                nextName: item.nextVariation?.name,
+                              )
+                              case final text?)
+                            _SuggestionLine(
+                              kind: item.suggestion.kind,
+                              text: text,
+                              onMoveUp:
+                                  item.nextVariation != null && done.isEmpty
+                                  ? () => _moveUp(context, ref, repo)
+                                  : null,
+                            ),
                         if (last.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(right: 8, bottom: 4),
@@ -451,6 +470,56 @@ class _ExerciseCard extends ConsumerWidget {
       },
     );
     if (picked != null) await repo.swapExercise(item.entry.id, picked.id);
+  }
+
+  /// Swaps in the next harder variation: for this workout, or from now on
+  /// in the routine too.
+  Future<void> _moveUp(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutRepository repo,
+  ) async {
+    final next = item.nextVariation;
+    if (next == null) return;
+    final view = ref.read(workoutProvider(workoutId)).value;
+    final routineId = view?.workout.routineId;
+    final routineName = view?.routineName;
+    final inRoutine = routineId != null && routineName != null;
+    final fromNowOn = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Move up to ${next.name}?'),
+        content: Text(
+          inRoutine
+              ? 'It takes the place of ${item.exercise.name} with the same '
+                    'sets and target. "From now on" also changes $routineName.'
+              : 'It takes the place of ${item.exercise.name} for this '
+                    'workout, with the same sets and target.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('This workout'),
+          ),
+          if (inRoutine)
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: const Text('From now on'),
+            ),
+        ],
+      ),
+    );
+    if (fromNowOn == null) return;
+    if (fromNowOn && routineId != null) {
+      await ref
+          .read(routineRepositoryProvider)
+          .replaceExercise(routineId, item.exercise.id, next.id);
+    }
+    await repo.swapExercise(item.entry.id, next.id);
   }
 
   Future<void> _remove(BuildContext context, WorkoutRepository repo) async {
@@ -577,6 +646,49 @@ class _ElapsedState extends State<_Elapsed> {
       '${widget.label} · '
       '${SetFormat.duration(elapsed.isNegative ? Duration.zero : elapsed)}',
       style: AppTheme.numbers,
+    );
+  }
+}
+
+/// What the progression engine suggests for this exercise today: green to
+/// move up, amber to hold back or deload, grey to repeat.
+class _SuggestionLine extends StatelessWidget {
+  const _SuggestionLine({
+    required this.kind,
+    required this.text,
+    this.onMoveUp,
+  });
+
+  final SuggestionKind kind;
+  final String text;
+
+  /// Shown as "Swap" for a next variation while nothing is done yet.
+  final VoidCallback? onMoveUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final (icon, color) = switch (kind) {
+      SuggestionKind.addLoad ||
+      SuggestionKind.nextVariation => (Icons.trending_up, AppColors.success),
+      SuggestionKind.deload => (Icons.trending_down, AppColors.warning),
+      SuggestionKind.capped => (Icons.pause_circle_outline, AppColors.warning),
+      SuggestionKind.repeat ||
+      SuggestionKind.none => (Icons.trending_flat, muted),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(right: 8, bottom: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(text, style: TextStyle(color: color)),
+          ),
+          if (onMoveUp != null)
+            TextButton(onPressed: onMoveUp, child: const Text('Swap')),
+        ],
+      ),
     );
   }
 }

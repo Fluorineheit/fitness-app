@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/db/app_database.dart';
 import '../../../core/platform/platform_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../exercises/domain/exercise_classification.dart';
 import '../data/workout_repository.dart';
 import '../domain/rest_rules.dart';
 import '../domain/set_rules.dart';
@@ -159,12 +160,21 @@ class _RestScreenState extends ConsumerState<RestScreen>
       return const Scaffold();
     }
     final now = ref.read(clockProvider)();
-    final entryId = view?.exercises
+    final item = view?.exercises
         .where((e) => e.sets.any((s) => s.id == rest.setId))
-        .firstOrNull
-        ?.entry
-        .id;
-    final next = entryId == null ? null : view!.nextOpenSet(entryId);
+        .firstOrNull;
+    final next = item == null ? null : view!.nextOpenSet(item.entry.id);
+    final rested = item?.sets.firstWhere((s) => s.id == rest.setId);
+    // After the last working set of a rep-based exercise (DESIGN.md ›
+    // Progression engine).
+    final askRir =
+        item != null &&
+        rested != null &&
+        rested.kind == SetKind.working &&
+        item.type != TrackingType.hold &&
+        item.sets
+            .where((s) => s.kind == SetKind.working)
+            .every((s) => s.isDone);
 
     return Scaffold(
       appBar: AppBar(
@@ -184,7 +194,7 @@ class _RestScreenState extends ConsumerState<RestScreen>
               const Spacer(),
               Center(
                 child: SizedBox.square(
-                  dimension: 240,
+                  dimension: askRir ? 180 : 240,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -194,25 +204,30 @@ class _RestScreenState extends ConsumerState<RestScreen>
                         strokeCap: StrokeCap.round,
                         backgroundColor: AppColors.surfaceHigh,
                       ),
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              SetFormat.duration(rest.remaining(now)),
-                              style: AppTheme.numbers.copyWith(
-                                fontSize: 64,
-                                fontWeight: FontWeight.w600,
-                                fontVariations: const [
-                                  FontVariation.weight(600),
-                                ],
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        // Shrinks rather than wraps when the ring is small.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                SetFormat.duration(rest.remaining(now)),
+                                style: AppTheme.numbers.copyWith(
+                                  fontSize: 64,
+                                  fontWeight: FontWeight.w600,
+                                  fontVariations: const [
+                                    FontVariation.weight(600),
+                                  ],
+                                ),
                               ),
-                            ),
-                            Text(
-                              'of ${SetFormat.duration(rest.length)}',
-                              style: TextStyle(color: muted),
-                            ),
-                          ],
+                              Text(
+                                'of ${SetFormat.duration(rest.length)}',
+                                style: TextStyle(color: muted),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -220,6 +235,15 @@ class _RestScreenState extends ConsumerState<RestScreen>
                 ),
               ),
               const Spacer(),
+              if (askRir) ...[
+                _RirCard(
+                  key: ValueKey(rested.id),
+                  setId: rested.id,
+                  exercise: item.exercise.name,
+                  rir: rested.rir,
+                ),
+                const SizedBox(height: 12),
+              ],
               Card(
                 child: ListTile(
                   title: Text(next == null ? 'All sets done' : 'Next'),
@@ -259,6 +283,113 @@ class _RestScreenState extends ConsumerState<RestScreen>
         ),
       ),
     );
+  }
+}
+
+/// "How many more reps could you have done?" after an exercise's last
+/// working set. Optional: Skip hides it, and the engine then estimates it.
+class _RirCard extends ConsumerStatefulWidget {
+  const _RirCard({
+    super.key,
+    required this.setId,
+    required this.exercise,
+    required this.rir,
+  });
+
+  final String setId;
+  final String exercise;
+
+  /// The saved answer, if any.
+  final int? rir;
+
+  @override
+  ConsumerState<_RirCard> createState() => _RirCardState();
+}
+
+class _RirCardState extends ConsumerState<_RirCard> {
+  bool _skipped = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_skipped) return const SizedBox.shrink();
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final repo = ref.read(workoutRepositoryProvider);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 8, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Reps in reserve',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _skipped = true),
+                  child: const Text('Skip'),
+                ),
+              ],
+            ),
+            Text(
+              'Last set of ${widget.exercise}: how many more reps could you '
+              'have done?',
+              style: TextStyle(color: muted),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Row(
+                children: [
+                  for (var n = 0; n <= RirPrompt.most; n++) ...[
+                    if (n > 0) const SizedBox(width: 6),
+                    Expanded(
+                      child: _RirChoice(
+                        label: n == RirPrompt.most ? '$n+' : '$n',
+                        selected: widget.rir == n,
+                        onPressed: () => repo.setRir(widget.setId, n),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RirChoice extends StatelessWidget {
+  const _RirChoice({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, AppTheme.tapTarget)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radius),
+        ),
+      ),
+    );
+    final text = Text(label, style: AppTheme.numbers.copyWith(fontSize: 20));
+    return selected
+        ? FilledButton(onPressed: onPressed, style: style, child: text)
+        : OutlinedButton(onPressed: onPressed, style: style, child: text);
   }
 }
 
